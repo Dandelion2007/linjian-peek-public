@@ -328,7 +328,7 @@
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="归电" android:textStyle="bold" android:textSize="17sp" android:textColor="#FF2D3E39" />
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="很久没回来时，陪伴对象会全屏来敲门。" android:textSize="11sp" android:textColor="#FF7E928C" android:layout_marginTop="6dp" android:lineSpacingExtra="4dp" />
                     <TextView android:id="@+id/guidianSummaryText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="归电加载中…" android:textStyle="bold" android:textSize="14sp" android:textColor="#FF2D3E39" android:layout_marginTop="10dp" android:lineSpacingExtra="3dp" />
-                    <TextView android:id="@+id/guidianDetailText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="只检测你设置的目标 APP，不读取聊天内容。" android:textSize="11sp" android:textColor="#FF596D66" android:layout_marginTop="9dp" android:lineSpacingExtra="4dp" />
+                    <TextView android:id="@+id/guidianDetailText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="归电加载中…" android:textSize="11sp" android:textColor="#FF596D66" android:layout_marginTop="9dp" android:lineSpacingExtra="4dp" />
                     <Button android:id="@+id/testGuidianButton" android:layout_width="match_parent" android:layout_height="38dp" android:text="测试归电全屏" android:textSize="12sp" android:textColor="#FFFFFFFF" android:background="@drawable/pill_primary" android:layout_marginTop="9dp" />
                 </LinearLayout>
             </LinearLayout>
@@ -336,7 +336,7 @@
 
         <!-- 守护：天气、提醒、周期、回家提醒 -->
         <ScrollView
-            android:id="@+id/sectionGate"
+            android:id="@+id/sectionGuard"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:visibility="gone">
@@ -525,7 +525,7 @@
                 <Button android:id="@+id/drawerVersionButton" android:layout_width="match_parent" android:layout_height="30dp" android:text="版本、更新与许可  ›" android:textSize="11sp" android:background="@drawable/pill_soft" android:layout_marginBottom="8dp" />
                 <LinearLayout android:id="@+id/drawerVersion" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/card_bg" android:visibility="gone" android:layout_marginBottom="8dp">
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="公开版更新" android:textStyle="bold" android:textSize="16sp" android:textColor="#FF2D3E39" />
-                    <TextView android:id="@+id/versionStatusText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="当前版本：0.3.9.2（30902）" android:textSize="11sp" android:textColor="#FF596D66" android:layout_marginTop="6dp" android:lineSpacingExtra="3dp" />
+                    <TextView android:id="@+id/versionStatusText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="当前版本：0.3.9.3（30903）" android:textSize="11sp" android:textColor="#FF596D66" android:layout_marginTop="6dp" android:lineSpacingExtra="3dp" />
                     <TextView android:id="@+id/updateChangelogText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="点击检查更新，可查看更新日志并前往下载最新版。" android:textSize="10sp" android:textColor="#FF7E928C" android:layout_marginTop="6dp" android:lineSpacingExtra="3dp" />
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
                         <Button android:id="@+id/checkUpdateButton" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:text="检查更新" android:textSize="11sp" android:background="@drawable/pill_soft" />
@@ -558,7 +558,7 @@
 
         <Button android:id="@+id/tabLife" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="今天" android:textSize="9sp" android:drawableTop="@drawable/ic_home" android:drawablePadding="1dp" android:background="@android:color/transparent" />
         <Button android:id="@+id/tabSee" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="陪伴" android:textSize="9sp" android:drawableTop="@drawable/ic_heart_wave" android:drawablePadding="1dp" android:background="@android:color/transparent" />
-        <Button android:id="@+id/tabGate" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="守护" android:textSize="9sp" android:drawableTop="@drawable/ic_shield" android:drawablePadding="1dp" android:background="@android:color/transparent" />
+        <Button android:id="@+id/tabGuard" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="守护" android:textSize="9sp" android:drawableTop="@drawable/ic_shield" android:drawablePadding="1dp" android:background="@android:color/transparent" />
         <Button android:id="@+id/tabControl" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
         <Button android:id="@+id/tabDebug" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
     </LinearLayout>

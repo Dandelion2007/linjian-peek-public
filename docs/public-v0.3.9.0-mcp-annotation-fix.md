@@ -10,7 +10,7 @@
 params.capabilities.experimental.ovoActivityCards
 ```
 
-旧版服务端/SDK 校验会因为不认识该字段而拒绝初始化。本补丁在 `/mcp` 与 `/mcp-wallet` 入口增加初始化请求清洗，仅移除已知不兼容字段 `ovoActivityCards`，标准 capability 不受影响。
+旧版服务端/SDK 校验会因为不认识该字段而拒绝初始化。本补丁在 `/mcp` 入口增加初始化请求清洗，仅移除已知不兼容字段 `ovoActivityCards`，标准 capability 不受影响。
 
 ## 2. 日记批注读取工具返回 noop
 

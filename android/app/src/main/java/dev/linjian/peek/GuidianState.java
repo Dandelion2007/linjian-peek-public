@@ -18,7 +18,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 
-/** 掌心窗 · 归电：只存连接状态，不读取聊天内容。 */
+/** 掌心窗 · 归电状态。 */
 public class GuidianState {
     public static final String KEY_ENABLED = "guidian_enabled";
     public static final String KEY_ALLOW_REMOTE = "guidian_allow_remote";
@@ -139,7 +139,7 @@ public class GuidianState {
         String auto = o.optString("last_auto_check_at", "");
         if (auto.length() > 0) sb.append("上次检查：").append(auto).append("\n");
         if (o.optBoolean("due_but_not_shown", false)) sb.append("诊断：已经到点但未弹，等待补弹检查。\n");
-        sb.append("归电只显示可关闭的提醒页，不会启动、切换或拦截其他应用。");
+        if (sb.length() > 0 && sb.charAt(sb.length() - 1) == '\n') sb.setLength(sb.length() - 1);
         return sb.toString();
     }
 

@@ -127,15 +127,9 @@ public class GuidianActivity extends Activity {
         messageLp.topMargin = dp(5);
         body.addView(message, messageLp);
 
-        TextView quiet = text("不用急着回答，听见就好。", 9, theme.subtext, false);
-        quiet.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams quietLp = new LinearLayout.LayoutParams(-1, -2);
-        quietLp.topMargin = dp(9);
-        body.addView(quiet, quietLp);
-
         waveLine = new WaveLineView(theme);
         LinearLayout.LayoutParams waveLp = new LinearLayout.LayoutParams(dp(132), dp(40));
-        waveLp.topMargin = dp(12);
+        waveLp.topMargin = dp(18);
         body.addView(waveLine, waveLp);
 
         body.addView(new View(this), new LinearLayout.LayoutParams(1, 0, .58f));
@@ -155,13 +149,6 @@ public class GuidianActivity extends Activity {
         LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(dp(58), dp(72));
         right.leftMargin = dp(13);
         actions.addView(acceptAction, right);
-
-        TextView returnHint = text("接通只记录回应，不会切换应用", 8, withAlpha(theme.subtext, .72f), false);
-        returnHint.setGravity(Gravity.CENTER);
-        returnHint.setLetterSpacing(.06f);
-        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(-1, -2);
-        hintLp.topMargin = dp(8);
-        body.addView(returnHint, hintLp);
 
         // Keep the controls away from the screen edge while preserving calm space above them.
         body.addView(new View(this), new LinearLayout.LayoutParams(1, dp(90)));
