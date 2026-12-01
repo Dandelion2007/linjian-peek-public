@@ -33,6 +33,7 @@ import java.util.concurrent.Executors;
 public class ScreenshotService extends AccessibilityService {
     private static volatile ScreenshotService instance;
     private static volatile String currentPackage = "";
+    private static volatile long currentPackageUpdatedAt = 0L;
     private static volatile String screenText = "";
     private static volatile String screenNodesJson = "[]";
     private final Executor executor = Executors.newSingleThreadExecutor();
@@ -43,6 +44,7 @@ public class ScreenshotService extends AccessibilityService {
     public static ScreenshotService getInstance() { return instance; }
     public static boolean ready() { return instance != null; }
     public static String currentPackage() { return currentPackage == null ? "" : currentPackage; }
+    public static long currentPackageUpdatedAt() { return currentPackageUpdatedAt; }
     public static String screenText() { return screenText == null ? "" : screenText; }
     public static String screenNodesJson() { return screenNodesJson == null ? "[]" : screenNodesJson; }
 
@@ -92,7 +94,7 @@ public class ScreenshotService extends AccessibilityService {
         super.onServiceConnected();
         instance = this;
         NowState.start(this);
-        DebugState.append(this, "无障碍服务已连接：截图/读屏/节点坐标/活动轨迹可用 v0.3.9.3");
+        DebugState.append(this, "无障碍服务已连接：截图/读屏/节点坐标/活动轨迹可用 v0.3.9.5");
         watchdog = new Handler(Looper.getMainLooper());
         watchdog.postDelayed(watchdogTick, 15000);
         startBackgroundPolling();
@@ -101,7 +103,10 @@ public class ScreenshotService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event == null) return;
         CharSequence pkg = event.getPackageName();
-        if (pkg != null) currentPackage = pkg.toString();
+        if (pkg != null) {
+            currentPackage = pkg.toString();
+            currentPackageUpdatedAt = System.currentTimeMillis();
+        }
         int t = event.getEventType();
         if (t == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || t == AccessibilityEvent.TYPE_WINDOWS_CHANGED || t == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || t == AccessibilityEvent.TYPE_VIEW_SCROLLED) updateScreenText();
         if (t == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != null) {
@@ -120,6 +125,7 @@ public class ScreenshotService extends AccessibilityService {
         DebugState.append(this, reason);
         instance = null;
         currentPackage = "";
+        currentPackageUpdatedAt = 0L;
         screenText = "";
         screenNodesJson = "[]";
         if (watchdog != null) { watchdog.removeCallbacksAndMessages(null); watchdog = null; }
@@ -142,7 +148,7 @@ public class ScreenshotService extends AccessibilityService {
         backgroundPollThread = new HandlerThread("LinjianAccessibilityPoll");
         backgroundPollThread.start();
         backgroundPollHandler = new Handler(backgroundPollThread.getLooper());
-        DebugState.append(this, "无障碍兜底轮询已启动 v0.3.9.3（前台服务运行时不重复轮询）");
+        DebugState.append(this, "无障碍兜底轮询已启动 v0.3.9.5（前台服务运行时不重复轮询）");
         backgroundPollHandler.postDelayed(backgroundPollTick, 6000);
     }
 

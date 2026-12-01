@@ -2,6 +2,7 @@ package dev.linjian.peek;
 
 import android.app.Activity;
 import android.animation.ValueAnimator;
+import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Bitmap;
@@ -28,6 +29,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import org.json.JSONObject;
 
 /** 归电的沉浸式来电页；只调整展示，不改变归电判断与记录逻辑。 */
 public class GuidianActivity extends Activity {
@@ -237,7 +240,7 @@ public class GuidianActivity extends Activity {
         acceptButton.setEnabled(false);
         if (rejectButton.getParent() instanceof View) ((View) rejectButton.getParent()).setEnabled(false);
         if (acceptButton.getParent() instanceof View) ((View) acceptButton.getParent()).setEnabled(false);
-        callState.setText("已接通 · 已记录回应");
+        callState.setText("正在接通 · 返回 ChatGPT");
         callState.setTextColor(theme.primary);
         callerName.setText("已接通");
         acceptButton.setText("✓");
@@ -245,7 +248,19 @@ public class GuidianActivity extends Activity {
         avatarBox.clearAnimation();
         avatarBox.animate().scaleX(1.05f).scaleY(1.05f).setDuration(180).start();
         GuidianState.markReturned(this, "guidian_accept");
-        handler.postDelayed(this::finish, 220L);
+        GuidianState.cancelNotification(this);
+        Context appContext = getApplicationContext();
+        handler.postDelayed(() -> {
+            finish();
+            new Thread(() -> {
+                JSONObject result = CompanionService.openPackageAndConfirm(
+                        appContext, GuidianState.RETURN_TARGET_PACKAGE, 8000L);
+                GuidianState.recordReturnTargetResult(appContext, result);
+                if (!result.optBoolean("confirmed", false)) {
+                    GuidianState.showReturnFallbackNotification(appContext);
+                }
+            }, "GuidianReturnChatGPT").start();
+        }, 220L);
     }
 
     private void showReasonDrawer() {
@@ -342,6 +357,7 @@ public class GuidianActivity extends Activity {
 
     private void submitReason(String reason) {
         GuidianState.reject(this, reason);
+        GuidianState.cancelNotification(this);
         Toast.makeText(this, "好，" + AppPrefs.companionName(this) + "晚点再来", Toast.LENGTH_SHORT).show();
         finish();
     }

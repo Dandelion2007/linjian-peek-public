@@ -35,6 +35,9 @@ public class GuidianState {
     public static final String KEY_AVATAR_URI = "guidian_avatar_uri";
     public static final String KEY_LAST_RETURN_AT = "guidian_last_return_at";
     public static final String KEY_LAST_RETURN_SOURCE = "guidian_last_return_source";
+    public static final String KEY_LAST_RETURN_TARGET_AT = "guidian_last_return_target_at";
+    public static final String KEY_LAST_RETURN_TARGET_CONFIRMED = "guidian_last_return_target_confirmed";
+    public static final String KEY_LAST_RETURN_TARGET_RESULT = "guidian_last_return_target_result";
     public static final String KEY_LAST_PROMPT_AT = "guidian_last_prompt_at";
     public static final String KEY_LAST_REJECT_AT = "guidian_last_reject_at";
     public static final String KEY_LAST_REJECT_REASON = "guidian_last_reject_reason";
@@ -49,6 +52,8 @@ public class GuidianState {
 
     private static final String CHANNEL_ID = "linjian_guidian_call";
     private static final int NOTIFICATION_ID = 2026072301;
+    private static final int RETURN_FALLBACK_NOTIFICATION_ID = 2026072302;
+    public static final String RETURN_TARGET_PACKAGE = "com.openai.chatgpt";
 
     public static SharedPreferences prefs(Context ctx) { return AppPrefs.get(ctx); }
 
@@ -109,6 +114,15 @@ public class GuidianState {
             o.put("last_due_at", lastDueAt <= 0 ? "" : fmt(lastDueAt));
             o.put("due_but_not_shown", p.getBoolean(KEY_DUE_BUT_NOT_SHOWN, false));
             o.put("last_auto_prompt_result", p.getString(KEY_LAST_AUTO_PROMPT_RESULT, ""));
+            long returnTargetAt = p.getLong(KEY_LAST_RETURN_TARGET_AT, 0);
+            o.put("return_target_package", RETURN_TARGET_PACKAGE);
+            o.put("last_return_target_confirmed", p.getBoolean(KEY_LAST_RETURN_TARGET_CONFIRMED, false));
+            o.put("last_return_target_at_ms", returnTargetAt);
+            o.put("last_return_target_at", returnTargetAt <= 0 ? "" : fmt(returnTargetAt));
+            String returnTargetResult = p.getString(KEY_LAST_RETURN_TARGET_RESULT, "");
+            if (!returnTargetResult.isEmpty()) {
+                o.put("last_return_target_result", new JSONObject(returnTargetResult));
+            }
         } catch (Exception ignored) { }
         return o;
     }
@@ -155,6 +169,77 @@ public class GuidianState {
         DebugState.append(ctx, "归电已记录回来：" + (source == null ? "unknown" : source));
         if (!"target_foreground".equals(source))
             ActivityEventStore.recordPhone(ctx, "guidian_return", "回应归电", source == null ? "" : source);
+    }
+
+    public static void recordReturnTargetResult(Context ctx, JSONObject result) {
+        if (result == null) result = new JSONObject();
+        boolean confirmed = result.optBoolean("confirmed", false);
+        long now = System.currentTimeMillis();
+        prefs(ctx).edit()
+                .putLong(KEY_LAST_RETURN_TARGET_AT, now)
+                .putBoolean(KEY_LAST_RETURN_TARGET_CONFIRMED, confirmed)
+                .putString(KEY_LAST_RETURN_TARGET_RESULT, result.toString())
+                .apply();
+        DebugState.append(ctx, "归电返回 ChatGPT：" + (confirmed ? "已确认前台" : "未确认前台") + " " + result);
+        try {
+            ActivityEventStore.add(ctx, new JSONObject()
+                    .put("source", "phone")
+                    .put("type", "guidian_return_target")
+                    .put("title", confirmed ? "归电已回到 ChatGPT" : "归电未能确认 ChatGPT 前台")
+                    .put("subtitle", result.optString("launch_result", ""))
+                    .put("package_name", RETURN_TARGET_PACKAGE)
+                    .put("action", "guidian_accept_open_chatgpt")
+                    .put("status", confirmed ? "completed" : "failed")
+                    .put("metadata_json", result), true);
+        } catch (Exception ignored) { }
+    }
+
+    public static void cancelNotification(Context ctx) {
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(NOTIFICATION_ID);
+        } catch (Exception ignored) { }
+    }
+
+    public static boolean showReturnFallbackNotification(Context ctx) {
+        try {
+            if (Build.VERSION.SDK_INT >= 33
+                    && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+            Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(RETURN_TARGET_PACKAGE);
+            if (launch == null) return false;
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            int flags = Build.VERSION.SDK_INT >= 23
+                    ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+                    : PendingIntent.FLAG_UPDATE_CURRENT;
+            PendingIntent pending = PendingIntent.getActivity(ctx, RETURN_FALLBACK_NOTIFICATION_ID, launch, flags);
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return false;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(
+                        CHANNEL_ID, "掌心窗归电", NotificationManager.IMPORTANCE_HIGH);
+                channel.setDescription(AppPrefs.companionName(ctx) + "的来电式全屏提醒");
+                channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+                nm.createNotificationChannel(channel);
+            }
+            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Notification.Builder(ctx, CHANNEL_ID)
+                    : new Notification.Builder(ctx);
+            Notification notification = builder
+                    .setContentTitle("回到 ChatGPT")
+                    .setContentText("点此继续。")
+                    .setSmallIcon(android.R.drawable.sym_call_incoming)
+                    .setContentIntent(pending)
+                    .setAutoCancel(true)
+                    .setPriority(Notification.PRIORITY_HIGH)
+                    .build();
+            nm.notify(RETURN_FALLBACK_NOTIFICATION_ID, notification);
+            return true;
+        } catch (Exception e) {
+            DebugState.append(ctx, "归电返回兜底通知异常：" + ScreenshotService.shortMsg(e));
+            return false;
+        }
     }
 
     public static void reject(Context ctx, String reason) {

@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
+import android.os.PowerManager;
 import android.provider.AlarmClock;
 
 import org.json.JSONArray;
@@ -29,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Calendar;
 import java.util.Locale;
+import java.util.UUID;
 
 public class CompanionService extends Service {
     private static final String CHANNEL_ID = "linjian_peek_service";
@@ -36,6 +38,14 @@ public class CompanionService extends Service {
     private static final int NOTIFICATION_ID = 20260715;
     private static final int HOME_MODE_NOTIFICATION_ID = 20260913;
     private static volatile boolean running = false;
+    private static volatile String serviceInstanceId = "";
+    private static volatile long serviceStartedAtMs = 0L;
+    private static volatile long lastPollAttemptAtMs = 0L;
+    private static volatile long lastPollSuccessAtMs = 0L;
+    private static volatile long lastCommandAtMs = 0L;
+    private static volatile String lastPollError = "";
+    private static volatile long interactiveWakeUntilMs = 0L;
+    private static PowerManager.WakeLock interactiveWakeLock;
 
     private String serverUrl;
     private String token;
@@ -64,8 +74,14 @@ public class CompanionService extends Service {
             DebugState.append(this, "服务启动失败：服务器地址或 Token 为空");
             stopSelf(); return START_NOT_STICKY;
         }
-        DebugState.append(this, "掌心窗公开版 v0.3.9.3 服务已启动，目标：" + serverUrl);
-        if (!running) { running = true; startPolling(); } else DebugState.append(this, "服务已在运行，继续轮询");
+        DebugState.append(this, "掌心窗公开版 v0.3.9.5 服务已启动，目标：" + serverUrl);
+        if (!running) {
+            running = true;
+            serviceInstanceId = UUID.randomUUID().toString();
+            serviceStartedAtMs = System.currentTimeMillis();
+            lastPollError = "";
+            startPolling();
+        } else DebugState.append(this, "服务已在运行，继续轮询");
         return START_STICKY;
     }
 
@@ -80,6 +96,7 @@ public class CompanionService extends Service {
     private void pollLoop() {
         if (!running) return;
         long now = System.currentTimeMillis();
+        lastPollAttemptAtMs = now;
         long delay = AppPrefs.interval(this);
         try {
             uploadStateThrottled(serverUrl, token, this, false);
@@ -89,7 +106,12 @@ public class CompanionService extends Service {
                 String body = pollServer();
                 if (body != null && body.length() > 0) handleCommandBody(this, body, serverUrl, token);
             }
-        } catch (Exception e) { DebugState.append(this, "轮询异常：" + ScreenshotService.shortMsg(e)); }
+            lastPollSuccessAtMs = System.currentTimeMillis();
+            lastPollError = "";
+        } catch (Exception e) {
+            lastPollError = ScreenshotService.shortMsg(e);
+            DebugState.append(this, "轮询异常：" + lastPollError);
+        }
         if (running) pollHandler.postDelayed(this::pollLoop, Math.max(AppPrefs.MIN_POLL_INTERVAL_MS, delay));
     }
 
@@ -133,6 +155,8 @@ public class CompanionService extends Service {
             JSONObject cmd = (JSONObject) raw;
             String id = cmd.optString("id", "");
             String action = cmd.optString("action", "noop");
+            lastCommandAtMs = System.currentTimeMillis();
+            if (isInteractiveCommand(action)) holdInteractiveWakeLock(ctx);
             String app = cmd.optString("app", "");
             String pkg = cmd.optString("package", "");
             float x = (float) cmd.optDouble("x", 0);
@@ -244,8 +268,9 @@ public class CompanionService extends Service {
                 else result = "accessibility service not ready";
             } else if ("open_app".equals(action)) {
                 if (pkg == null || pkg.length() == 0) pkg = AppPrefs.packageForApp(ctx, app);
-                result = openPackageResult(ctx, pkg);
-                ok = result.startsWith("opened_");
+                JSONObject opened = openPackageAndConfirm(ctx, pkg, 7000L);
+                result = opened.toString();
+                ok = opened.optBoolean("confirmed", false);
             } else if ("home".equals(action)) { ok = svc != null && svc.doHome(); result = ok ? "home" : "home_failed_or_accessibility_missing";
             } else if ("back".equals(action)) { ok = svc != null && svc.doBack(); result = ok ? "back" : "back_failed_or_accessibility_missing";
             } else if ("recents".equals(action)) { ok = svc != null && svc.doRecents(); result = ok ? "recents" : "recents_failed_or_accessibility_missing";
@@ -303,7 +328,7 @@ public class CompanionService extends Service {
                 if (expect.length() > 0) {
                     String expectedPkg = AppPrefs.packageForApp(ctx, expect);
                     if (expectedPkg.length() == 0 && AppPrefs.isPackageLike(expect)) expectedPkg = expect;
-                    String current = ScreenshotService.currentPackage();
+                    String current = ForegroundState.currentPackage(ctx);
                     boolean expectMatch = current != null && current.equals(expectedPkg);
                     r.put("expect_app", expect);
                     r.put("expected_package", expectedPkg);
@@ -329,7 +354,8 @@ public class CompanionService extends Service {
             finalReport.put("ok", allOk);
             finalReport.put("executed", executed);
             finalReport.put("total", count);
-            finalReport.put("current_package", ScreenshotService.currentPackage());
+            finalReport.put("current_package", ForegroundState.currentPackage(ctx));
+            finalReport.put("transport_state", transportState(ctx));
             finalReport.put("steps", report);
         } catch (Exception ignored) { }
         DebugState.append(ctx, "动作序列结束：" + (allOk ? "全部成功" : "有步骤失败") + "，执行 " + executed + "/" + count);
@@ -374,6 +400,91 @@ public class CompanionService extends Service {
         } catch (Exception e) {
             return "activity_start_failed:" + target + ":" + ScreenshotService.shortMsg(e);
         }
+    }
+
+    public static JSONObject openPackageAndConfirm(Context ctx, String pkg, long timeoutMs) {
+        JSONObject out = new JSONObject();
+        String target = pkg == null ? "" : pkg.trim();
+        try {
+            String launchResult = openPackageResult(ctx, target);
+            boolean launched = launchResult.startsWith("opened_");
+            out.put("launched", launched);
+            out.put("launch_result", launchResult);
+            out.put("expected_package", target);
+            if (!launched) {
+                return out.put("ok", false)
+                        .put("confirmed", false)
+                        .put("transport_state", transportState(ctx));
+            }
+            JSONObject foreground = ForegroundState.awaitPackage(ctx, target, timeoutMs);
+            boolean confirmed = foreground.optBoolean("confirmed", false);
+            out.put("confirmed", confirmed);
+            out.put("foreground", foreground);
+            out.put("transport_state", transportState(ctx));
+            out.put("ok", confirmed);
+            return out;
+        } catch (Exception e) {
+            try {
+                out.put("ok", false)
+                        .put("confirmed", false)
+                        .put("error", ScreenshotService.shortMsg(e))
+                        .put("transport_state", transportState(ctx));
+            } catch (Exception ignored) { }
+            return out;
+        }
+    }
+
+    private static boolean isInteractiveCommand(String action) {
+        return "peek".equals(action)
+                || "open_app".equals(action)
+                || "home".equals(action)
+                || "back".equals(action)
+                || "recents".equals(action)
+                || "tap".equals(action)
+                || "swipe".equals(action)
+                || "get_screen_nodes".equals(action)
+                || "tap_text".equals(action)
+                || "input_text".equals(action)
+                || "run_sequence".equals(action);
+    }
+
+    private static synchronized void holdInteractiveWakeLock(Context ctx) {
+        try {
+            PowerManager power = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            if (power == null) return;
+            if (interactiveWakeLock == null) {
+                interactiveWakeLock = power.newWakeLock(
+                        PowerManager.PARTIAL_WAKE_LOCK,
+                        "dev.linjian.peek:interactive-command-window");
+                interactiveWakeLock.setReferenceCounted(false);
+            }
+            if (interactiveWakeLock.isHeld()) interactiveWakeLock.release();
+            interactiveWakeLock.acquire(120000L);
+            interactiveWakeUntilMs = System.currentTimeMillis() + 120000L;
+        } catch (Exception e) {
+            DebugState.append(ctx, "交互命令保活失败：" + ScreenshotService.shortMsg(e));
+        }
+    }
+
+    public static JSONObject transportState(Context ctx) {
+        JSONObject out = new JSONObject();
+        try {
+            out.put("service_running", running);
+            out.put("service_instance_id", serviceInstanceId);
+            out.put("service_started_at_ms", serviceStartedAtMs);
+            out.put("last_poll_attempt_at_ms", lastPollAttemptAtMs);
+            out.put("last_poll_success_at_ms", lastPollSuccessAtMs);
+            out.put("last_command_at_ms", lastCommandAtMs);
+            out.put("last_poll_error", lastPollError);
+            out.put("interactive_wake_until_ms", interactiveWakeUntilMs);
+            out.put("interactive_wake_held", interactiveWakeLock != null && interactiveWakeLock.isHeld());
+            out.put("poll_interval_ms", ctx == null ? 0L : (long) AppPrefs.interval(ctx));
+            out.put("accessibility_ready", ScreenshotService.ready());
+            out.put("current_package", ctx == null
+                    ? ScreenshotService.currentPackage()
+                    : ForegroundState.currentPackage(ctx));
+        } catch (Exception ignored) { }
+        return out;
     }
 
     public static boolean showReminderNotification(Context ctx, String title, String message) {
@@ -476,5 +587,17 @@ public class CompanionService extends Service {
 
     private void createNotificationChannel() { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) { NotificationManager nm = getSystemService(NotificationManager.class); NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "掌心窗", NotificationManager.IMPORTANCE_LOW); channel.setDescription("掌心窗正在等待你授权的截图与手机动作请求"); nm.createNotificationChannel(channel); NotificationChannel reminder = new NotificationChannel(REMINDER_CHANNEL_ID, "掌心窗悬浮横幅提醒", NotificationManager.IMPORTANCE_HIGH); reminder.setDescription("来自掌心窗的悬浮横幅、生活提醒与回家模式"); reminder.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC); reminder.enableVibration(true); nm.createNotificationChannel(reminder); } }
     private Notification buildNotification(String text) { Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? new Notification.Builder(this, CHANNEL_ID) : new Notification.Builder(this); return builder.setContentTitle("掌心窗运行中").setContentText(text).setSmallIcon(android.R.drawable.ic_menu_view).setOngoing(true).build(); }
-    @Override public void onDestroy() { running = false; DebugState.append(this, "服务已销毁/停止"); if (pollThread != null) pollThread.quitSafely(); super.onDestroy(); }
+    @Override public void onDestroy() {
+        running = false;
+        synchronized (CompanionService.class) {
+            try {
+                if (interactiveWakeLock != null && interactiveWakeLock.isHeld()) interactiveWakeLock.release();
+            } catch (Exception ignored) { }
+            interactiveWakeLock = null;
+            interactiveWakeUntilMs = 0L;
+        }
+        DebugState.append(this, "服务已销毁/停止");
+        if (pollThread != null) pollThread.quitSafely();
+        super.onDestroy();
+    }
 }

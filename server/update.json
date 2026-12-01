@@ -1,28 +1,28 @@
 {
-  "latest_version_name": "0.3.9.0",
-  "latest_version_code": 30900,
-  "apk_url": "https://github.com/linzhi-524/linjian-peek-public/releases/download/v0.3.9.0/Zhangxinchuang-public-v0.3.9.0.apk",
-  "sha256": "",
+  "latest_version_name": "0.3.9.5",
+  "latest_version_code": 30905,
+  "apk_url": "https://github.com/linzhi-524/linjian-peek-public/releases/download/v0.3.9.5/Zhangxinchuang-public-v0.3.9.5.apk",
+  "sha256": "c9b0ee14b485f9b9d33221e62f5d1f5a3458312629b5f073f7eb47961e6f6571",
   "required": false,
   "notes": [
-    "修复部分 AI 平台连接 MCP 时因 experimental.ovoActivityCards 触发 Invalid input 的兼容问题。",
-    "修复日记批注读取工具返回 noop：server 白名单补齐 read/list/add/mark/delete annotation 相关 action。",
-    "保留上一版媒体状态修复：MediaSession 主动读取媒体播放状态，通知监听作为兜底。",
-    "版本号升级到 v0.3.9.0 / 30900，固定签名保持不变。",
-    "部署提示：MCP 服务与 server 服务都需要重新部署；手机 App 如需显示新版本号需重新打包安装。"
+    "归电接通后返回 ChatGPT，并记录实际前台确认结果。",
+    "修复展开较早日记后跳到末尾的问题。",
+    "移除小金库、外卖助手及已下线能力的客户端与工具残余。",
+    "精简归电页与设置页说明文案。",
+    "版本号升级到 v0.3.9.5 / 30905，固定签名保持不变。"
   ],
   "changelog": [
-    "修复部分 AI 平台连接 MCP 时因 experimental.ovoActivityCards 触发 Invalid input 的兼容问题。",
-    "修复日记批注读取工具返回 noop：server 白名单补齐 read/list/add/mark/delete annotation 相关 action。",
-    "保留上一版媒体状态修复：MediaSession 主动读取媒体播放状态，通知监听作为兜底。",
-    "版本号升级到 v0.3.9.0 / 30900，固定签名保持不变。",
-    "部署提示：MCP 服务与 server 服务都需要重新部署；手机 App 如需显示新版本号需重新打包安装。"
+    "归电接通后返回 ChatGPT，并记录实际前台确认结果。",
+    "修复展开较早日记后跳到末尾的问题。",
+    "移除小金库、外卖助手及已下线能力的客户端与工具残余。",
+    "精简归电页与设置页说明文案。",
+    "版本号升级到 v0.3.9.5 / 30905，固定签名保持不变。"
   ],
   "release_notes": [
-    "修复部分 AI 平台连接 MCP 时因 experimental.ovoActivityCards 触发 Invalid input 的兼容问题。",
-    "修复日记批注读取工具返回 noop：server 白名单补齐 read/list/add/mark/delete annotation 相关 action。",
-    "保留上一版媒体状态修复：MediaSession 主动读取媒体播放状态，通知监听作为兜底。",
-    "版本号升级到 v0.3.9.0 / 30900，固定签名保持不变。",
-    "部署提示：MCP 服务与 server 服务都需要重新部署；手机 App 如需显示新版本号需重新打包安装。"
+    "归电接通后返回 ChatGPT，并记录实际前台确认结果。",
+    "修复展开较早日记后跳到末尾的问题。",
+    "移除小金库、外卖助手及已下线能力的客户端与工具残余。",
+    "精简归电页与设置页说明文案。",
+    "版本号升级到 v0.3.9.5 / 30905，固定签名保持不变。"
   ]
 }

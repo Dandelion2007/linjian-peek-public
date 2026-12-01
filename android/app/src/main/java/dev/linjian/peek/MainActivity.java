@@ -61,7 +61,9 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final String PREF_A11Y_SETTINGS_OPENED_AT = "a11y_settings_opened_at";
@@ -116,6 +118,7 @@ public class MainActivity extends Activity {
     private boolean guardianCalendarDetailOpen = false;
     private boolean diaryPageOpen = false, diaryContentOpen = false;
     private String diaryBookId = "", diarySelectedDate = "", diaryCurrentEntryId = "";
+    private final Map<String, View> diaryPaperViews = new HashMap<>();
     private View diaryExpandedPaperView;
     private TextView diaryExpandedContentView, diaryExpandedHintView;
     private FrameLayout diaryDateDrawerOverlay;
@@ -137,7 +140,7 @@ public class MainActivity extends Activity {
         loadSettings();
         NowState.start(this);
 
-        DebugState.append(this, "掌心窗公开版 v0.3.9.3 已打开");
+        DebugState.append(this, "掌心窗公开版 v0.3.9.5 已打开");
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 13);
         serviceRunning = CompanionService.isRunning();
         updateUI();
@@ -717,6 +720,7 @@ public class MainActivity extends Activity {
 
     private View buildDiaryContentPage(JSONArray searchResults) {
         LinearLayout root = pageColumn();
+        diaryPaperViews.clear();
         diaryExpandedPaperView = null;
         diaryExpandedContentView = null;
         diaryExpandedHintView = null;
@@ -851,6 +855,7 @@ public class MainActivity extends Activity {
     private View buildDiaryEntryPaper(JSONObject entry) {
         LinearLayout paper = new LinearLayout(this); paper.setTag("diary_paper"); paper.setOrientation(LinearLayout.VERTICAL); paper.setPadding(dp(20), dp(18), dp(20), dp(20)); paper.setBackground(new DiaryPaperDrawable()); paper.setElevation(dp(2));
         String entryId = entry.optString("id", "");
+        diaryPaperViews.put(entryId, paper);
         boolean current = entryId.equals(diaryCurrentEntryId);
         int annotationCount = DiaryState.annotationCount(this, entryId);
         LinearLayout meta = horizontal(); TextView time = label(entry.optString("time_label", entry.optString("created_at", "").length() >= 16 ? entry.optString("created_at").substring(11, 16) : ""), 8); time.setTextColor(Color.parseColor("#967584")); meta.addView(time, weightedWrap(1f, 0));
@@ -868,9 +873,24 @@ public class MainActivity extends Activity {
         String tags = diaryTagsText(entry.optJSONArray("tags")); if (!tags.isEmpty()) { TextView tagView = body(tags, 8); tagView.setTextColor(Color.parseColor("#A47788")); paper.addView(tagView, matchWrapTop(14)); }
         TextView expandHint = label(current ? "收起全文  ↑" : "点击展开全文  ↓", 8); expandHint.setTextColor(Color.parseColor("#A47788")); paper.addView(expandHint, matchWrapTop(11));
         paper.setContentDescription(current ? "点击收起这篇日记" : "点击展开这篇日记");
-        paper.setOnClickListener(v -> { diaryCurrentEntryId = current ? "" : entryId; replaceScrollContent(sectionSee, buildDiaryContentPage(null)); animateDiaryPageSwap(); });
+        paper.setOnClickListener(v -> toggleDiaryEntryWithStableScroll(paper, entryId, current));
         paper.setClickable(true); paper.setFocusable(true);
         return paper;
+    }
+
+    private void toggleDiaryEntryWithStableScroll(View paper, String entryId, boolean current) {
+        if (!(sectionSee instanceof ScrollView)) return;
+        ScrollView scroll = (ScrollView) sectionSee;
+        int paperOffset = paper.getTop() - scroll.getScrollY();
+        diaryCurrentEntryId = current ? "" : entryId;
+        replaceScrollContent(scroll, buildDiaryContentPage(null));
+        scroll.post(() -> {
+            View rebuilt = diaryPaperViews.get(entryId);
+            if (rebuilt == null) return;
+            scroll.scrollTo(0, Math.max(0, rebuilt.getTop() - paperOffset));
+            rebuilt.setAlpha(.55f);
+            rebuilt.animate().alpha(1f).setDuration(160L).start();
+        });
     }
 
     private View buildDiaryAnnotationHint(int annotationCount) {
@@ -2398,7 +2418,7 @@ public class MainActivity extends Activity {
         getSharedPreferences(AppPrefs.PREFS, MODE_PRIVATE).edit().putBoolean("user_stopped", false).apply(); requestIgnoreBatteryOptimization();
         Intent intent = new Intent(this, CompanionService.class); intent.putExtra("server_url", url); intent.putExtra("token", token);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent); else startService(intent);
-        DebugState.append(this, "已请求启动前台服务：公开版 v0.3.9.3 右侧 love 线稿花枝已启用"); serviceRunning = true; updateUI();
+        DebugState.append(this, "已请求启动前台服务：公开版 v0.3.9.5 右侧 love 线稿花枝已启用"); serviceRunning = true; updateUI();
     }
 
     private void stopCompanionService() { getSharedPreferences(AppPrefs.PREFS, MODE_PRIVATE).edit().putBoolean("user_stopped", true).apply(); stopService(new Intent(this, CompanionService.class)); DebugState.append(this, "已停止服务"); serviceRunning = false; updateUI(); }
