@@ -61,9 +61,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final String PREF_A11Y_SETTINGS_OPENED_AT = "a11y_settings_opened_at";
@@ -118,17 +116,45 @@ public class MainActivity extends Activity {
     private boolean guardianCalendarDetailOpen = false;
     private boolean diaryPageOpen = false, diaryContentOpen = false;
     private String diaryBookId = "", diarySelectedDate = "", diaryCurrentEntryId = "";
-    private final Map<String, View> diaryPaperViews = new HashMap<>();
-    private View diaryExpandedPaperView;
-    private TextView diaryExpandedContentView, diaryExpandedHintView;
+    private DiaryPaperBinding diaryExpandedBinding;
+    private String lastAppliedVisualTheme = "";
     private FrameLayout diaryDateDrawerOverlay;
     private LinearLayout diaryDateDrawerPanel;
     private GuardianRingView guardianRing;
     private long lastCompanionSyncAt = 0L;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
+    private static final class DiaryPaperBinding {
+        final String entryId;
+        final JSONObject entry;
+        final LinearLayout paper;
+        final LinearLayout contentSlot;
+        final TextView collapsedContent;
+        final View annotationCountRow;
+        final TextView hint;
+        final int annotationCount;
+        View expandedContent;
+
+        DiaryPaperBinding(String entryId, JSONObject entry, LinearLayout paper,
+                          LinearLayout contentSlot, TextView collapsedContent,
+                          View annotationCountRow, TextView hint, int annotationCount) {
+            this.entryId = entryId;
+            this.entry = entry;
+            this.paper = paper;
+            this.contentSlot = contentSlot;
+            this.collapsedContent = collapsedContent;
+            this.annotationCountRow = annotationCountRow;
+            this.hint = hint;
+            this.annotationCount = annotationCount;
+        }
+    }
+
     private final Runnable refreshTick = new Runnable() {
-        @Override public void run() { serviceRunning = CompanionService.isRunning(); updateUI(); uiHandler.postDelayed(this, 1500); }
+        @Override public void run() {
+            serviceRunning = CompanionService.isRunning();
+            if (!("see".equals(currentTab) && diaryContentOpen)) updateUI();
+            uiHandler.postDelayed(this, 1500);
+        }
     };
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -140,7 +166,7 @@ public class MainActivity extends Activity {
         loadSettings();
         NowState.start(this);
 
-        DebugState.append(this, "掌心窗公开版 v0.3.9.5 已打开");
+        DebugState.append(this, "掌心窗公开版 v0.3.9.6 已打开");
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 13);
         serviceRunning = CompanionService.isRunning();
         updateUI();
@@ -720,10 +746,7 @@ public class MainActivity extends Activity {
 
     private View buildDiaryContentPage(JSONArray searchResults) {
         LinearLayout root = pageColumn();
-        diaryPaperViews.clear();
-        diaryExpandedPaperView = null;
-        diaryExpandedContentView = null;
-        diaryExpandedHintView = null;
+        diaryExpandedBinding = null;
         JSONObject book = DiaryState.bookById(this, diaryBookId);
         LinearLayout top = horizontal();
         Button back = iconButton("←", "返回日记封面"); back.setOnClickListener(v -> showDiaryHomePage()); top.addView(back, new LinearLayout.LayoutParams(dp(36), dp(32)));
@@ -855,42 +878,76 @@ public class MainActivity extends Activity {
     private View buildDiaryEntryPaper(JSONObject entry) {
         LinearLayout paper = new LinearLayout(this); paper.setTag("diary_paper"); paper.setOrientation(LinearLayout.VERTICAL); paper.setPadding(dp(20), dp(18), dp(20), dp(20)); paper.setBackground(new DiaryPaperDrawable()); paper.setElevation(dp(2));
         String entryId = entry.optString("id", "");
-        diaryPaperViews.put(entryId, paper);
         boolean current = entryId.equals(diaryCurrentEntryId);
         int annotationCount = DiaryState.annotationCount(this, entryId);
         LinearLayout meta = horizontal(); TextView time = label(entry.optString("time_label", entry.optString("created_at", "").length() >= 16 ? entry.optString("created_at").substring(11, 16) : ""), 8); time.setTextColor(Color.parseColor("#967584")); meta.addView(time, weightedWrap(1f, 0));
         String moodText = entry.optString("mood", "").trim(); TextView mood = label(moodText, 8); if (moodText.isEmpty()) mood.setVisibility(View.GONE); else { mood.setTextColor(Color.parseColor("#9B6E80")); mood.setPadding(dp(8), dp(2), dp(8), dp(2)); GradientDrawable moodBg = new GradientDrawable(); moodBg.setColor(Color.parseColor("#F7E7ED")); moodBg.setCornerRadius(dp(12)); moodBg.setStroke(dp(1), Color.parseColor("#E8CBD6")); mood.setBackground(moodBg); } meta.addView(mood); paper.addView(meta);
         TextView heading = title(entry.optString("title", "没有标题的一页"), 16); heading.setTypeface(Typeface.create("serif", Typeface.BOLD)); heading.setTextColor(Color.parseColor("#513E48")); paper.addView(heading, matchWrapTop(10));
 
-        if (current) {
-            paper.addView(buildDiaryAnnotationHint(annotationCount), matchWrapTop(10));
-            paper.addView(buildDiaryAnnotatedContent(entry), matchWrapTop(9));
-        } else {
-            TextView content = body(entry.optString("content", ""), 11); content.setTypeface(Typeface.create("serif", Typeface.NORMAL)); content.setTextColor(Color.parseColor("#66535C")); content.setLineSpacing(dp(8), 1f); setDiaryEntryExpanded(content, false); paper.addView(content, matchWrapTop(10));
-            if (annotationCount > 0) paper.addView(buildDiaryPaperCountRow(annotationCount), matchWrapTop(9));
-        }
+        LinearLayout contentSlot = new LinearLayout(this); contentSlot.setOrientation(LinearLayout.VERTICAL);
+        TextView collapsedContent = diaryBodyText(entry.optString("content", ""));
+        setDiaryEntryExpanded(collapsedContent, false);
+        contentSlot.addView(collapsedContent);
+        paper.addView(contentSlot, matchWrapTop(10));
+
+        View annotationCountRow = annotationCount > 0 ? buildDiaryPaperCountRow(annotationCount) : null;
+        if (annotationCountRow != null) paper.addView(annotationCountRow, matchWrapTop(9));
 
         String tags = diaryTagsText(entry.optJSONArray("tags")); if (!tags.isEmpty()) { TextView tagView = body(tags, 8); tagView.setTextColor(Color.parseColor("#A47788")); paper.addView(tagView, matchWrapTop(14)); }
         TextView expandHint = label(current ? "收起全文  ↑" : "点击展开全文  ↓", 8); expandHint.setTextColor(Color.parseColor("#A47788")); paper.addView(expandHint, matchWrapTop(11));
-        paper.setContentDescription(current ? "点击收起这篇日记" : "点击展开这篇日记");
-        paper.setOnClickListener(v -> toggleDiaryEntryWithStableScroll(paper, entryId, current));
+        DiaryPaperBinding binding = new DiaryPaperBinding(entryId, entry, paper, contentSlot,
+                collapsedContent, annotationCountRow, expandHint, annotationCount);
+        setDiaryPaperExpanded(binding, current);
+        if (current) diaryExpandedBinding = binding;
+        paper.setOnClickListener(v -> toggleDiaryEntryPaper(binding));
         paper.setClickable(true); paper.setFocusable(true);
         return paper;
     }
 
-    private void toggleDiaryEntryWithStableScroll(View paper, String entryId, boolean current) {
+    private TextView diaryBodyText(String text) {
+        TextView content = body(text, 11);
+        content.setTypeface(Typeface.create("serif", Typeface.NORMAL));
+        content.setTextColor(Color.parseColor("#66535C"));
+        content.setLineSpacing(dp(8), 1f);
+        return content;
+    }
+
+    private void toggleDiaryEntryPaper(DiaryPaperBinding binding) {
         if (!(sectionSee instanceof ScrollView)) return;
         ScrollView scroll = (ScrollView) sectionSee;
-        int paperOffset = paper.getTop() - scroll.getScrollY();
-        diaryCurrentEntryId = current ? "" : entryId;
-        replaceScrollContent(scroll, buildDiaryContentPage(null));
+        int paperOffset = binding.paper.getTop() - scroll.getScrollY();
+        boolean expanding = diaryExpandedBinding != binding;
+        if (expanding && diaryExpandedBinding != null) {
+            setDiaryPaperExpanded(diaryExpandedBinding, false);
+        }
+        setDiaryPaperExpanded(binding, expanding);
+        diaryCurrentEntryId = expanding ? binding.entryId : "";
+        diaryExpandedBinding = expanding ? binding : null;
         scroll.post(() -> {
-            View rebuilt = diaryPaperViews.get(entryId);
-            if (rebuilt == null) return;
-            scroll.scrollTo(0, Math.max(0, rebuilt.getTop() - paperOffset));
-            rebuilt.setAlpha(.55f);
-            rebuilt.animate().alpha(1f).setDuration(160L).start();
+            int targetY = Math.max(0, binding.paper.getTop() - paperOffset);
+            if (scroll.getScrollY() != targetY) scroll.scrollTo(0, targetY);
         });
+    }
+
+    private void setDiaryPaperExpanded(DiaryPaperBinding binding, boolean expanded) {
+        if (expanded && binding.expandedContent == null) {
+            LinearLayout expandedContent = new LinearLayout(this);
+            expandedContent.setOrientation(LinearLayout.VERTICAL);
+            expandedContent.addView(buildDiaryAnnotationHint(binding.annotationCount));
+            expandedContent.addView(buildDiaryAnnotatedContent(binding.entry), matchWrapTop(9));
+            binding.expandedContent = expandedContent;
+            binding.contentSlot.addView(expandedContent);
+        }
+        binding.collapsedContent.setVisibility(expanded ? View.GONE : View.VISIBLE);
+        if (binding.expandedContent != null) {
+            binding.expandedContent.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        }
+        if (binding.annotationCountRow != null) {
+            binding.annotationCountRow.setVisibility(expanded ? View.GONE : View.VISIBLE);
+        }
+        binding.hint.setText(expanded ? "收起全文  ↑" : "点击展开全文  ↓");
+        binding.paper.setContentDescription(expanded ? "点击收起这篇日记" : "点击展开这篇日记");
+        binding.paper.requestLayout();
     }
 
     private View buildDiaryAnnotationHint(int annotationCount) {
@@ -920,11 +977,14 @@ public class MainActivity extends Activity {
             final int index = i;
             final String quote = paragraphs.get(i);
             JSONArray notes = diaryNotesForParagraph(allNotes, index);
-            LinearLayout block = new LinearLayout(this); block.setOrientation(LinearLayout.VERTICAL); block.setPadding(dp(11), dp(9), dp(11), dp(9));
+            boolean annotated = notes.length() > 0;
+            LinearLayout block = new LinearLayout(this); block.setOrientation(LinearLayout.VERTICAL);
+            block.setPadding(annotated ? dp(11) : 0, annotated ? dp(9) : 0,
+                    annotated ? dp(11) : 0, annotated ? dp(9) : 0);
             if (notes.length() > 0) {
                 GradientDrawable bg = new GradientDrawable(); bg.setColor(Color.parseColor("#FFF4F7")); bg.setCornerRadius(dp(14)); bg.setStroke(dp(1), Color.parseColor("#F0CCD8")); block.setBackground(bg);
             }
-            TextView paragraph = body(quote, 11); paragraph.setTypeface(Typeface.create("serif", Typeface.NORMAL)); paragraph.setTextColor(Color.parseColor("#66535C")); paragraph.setLineSpacing(dp(7), 1f); block.addView(paragraph);
+            TextView paragraph = diaryBodyText(quote); block.addView(paragraph);
             block.setOnLongClickListener(v -> { showAddDiaryAnnotationDialog(entry, index, quote); return true; });
             paragraph.setOnLongClickListener(v -> { showAddDiaryAnnotationDialog(entry, index, quote); return true; });
             block.setContentDescription("长按给这一段留下页边纸条");
@@ -1014,24 +1074,6 @@ public class MainActivity extends Activity {
     private void setDiaryEntryExpanded(TextView content, boolean expanded) {
         content.setMaxLines(expanded ? Integer.MAX_VALUE : 4);
         content.setEllipsize(expanded ? null : TextUtils.TruncateAt.END);
-    }
-
-    private void toggleDiaryEntryPaper(View paper, TextView content, TextView hint, String entryId) {
-        boolean expanding = !entryId.equals(diaryCurrentEntryId);
-        if (expanding && diaryExpandedContentView != null && diaryExpandedContentView != content) {
-            setDiaryEntryExpanded(diaryExpandedContentView, false);
-            if (diaryExpandedHintView != null) diaryExpandedHintView.setText("点击展开全文  ↓");
-            if (diaryExpandedPaperView != null) diaryExpandedPaperView.setContentDescription("点击展开这篇日记");
-        }
-        diaryCurrentEntryId = expanding ? entryId : "";
-        setDiaryEntryExpanded(content, expanding);
-        hint.setText(expanding ? "收起全文  ↑" : "点击展开全文  ↓");
-        paper.setContentDescription(expanding ? "点击收起这篇日记" : "点击展开这篇日记");
-        diaryExpandedPaperView = expanding ? paper : null;
-        diaryExpandedContentView = expanding ? content : null;
-        diaryExpandedHintView = expanding ? hint : null;
-        content.setAlpha(.35f); content.animate().alpha(1f).setDuration(180).start();
-        paper.requestLayout();
     }
 
     private View buildDiarySearchResultCard(JSONObject entry) {
@@ -1977,6 +2019,7 @@ public class MainActivity extends Activity {
 
     private void applyVisualTheme() {
         UITheme t = UITheme.current(this);
+        lastAppliedVisualTheme = AppPrefs.get(this).getString(AppPrefs.KEY_THEME, "白桃粉");
         View root = ((ViewGroup) findViewById(android.R.id.content)).getChildAt(0);
         if (root != null) root.setBackground(t.background());
         getWindow().setStatusBarColor(t.bgTop);
@@ -2122,6 +2165,9 @@ public class MainActivity extends Activity {
 
     private void styleTree(View v, UITheme t, boolean insideCard) {
         if (v == null) return;
+        // Diary paper owns its typography and colors. Traversing a long expanded entry
+        // also made the 1.5-second status refresh visibly hitch.
+        if ("diary_paper".equals(v.getTag())) return;
         if (v instanceof ImageView && "hero_side_flower_overlay".equals(v.getTag())) v.setAlpha(t.dark ? .58f : .96f);
         else if (v instanceof ImageView && "decorative_art".equals(v.getTag())) v.setAlpha(t.dark ? .52f : .92f);
         if (v instanceof ImageView && "theme_icon".equals(v.getTag())) { ((ImageView) v).setColorFilter(t.primary); v.setBackground(t.soft(18)); }
@@ -2418,7 +2464,7 @@ public class MainActivity extends Activity {
         getSharedPreferences(AppPrefs.PREFS, MODE_PRIVATE).edit().putBoolean("user_stopped", false).apply(); requestIgnoreBatteryOptimization();
         Intent intent = new Intent(this, CompanionService.class); intent.putExtra("server_url", url); intent.putExtra("token", token);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent); else startService(intent);
-        DebugState.append(this, "已请求启动前台服务：公开版 v0.3.9.5 右侧 love 线稿花枝已启用"); serviceRunning = true; updateUI();
+        DebugState.append(this, "已请求启动前台服务：公开版 v0.3.9.6 右侧 love 线稿花枝已启用"); serviceRunning = true; updateUI();
     }
 
     private void stopCompanionService() { getSharedPreferences(AppPrefs.PREFS, MODE_PRIVATE).edit().putBoolean("user_stopped", true).apply(); stopService(new Intent(this, CompanionService.class)); DebugState.append(this, "已停止服务"); serviceRunning = false; updateUI(); }
@@ -2702,7 +2748,8 @@ public class MainActivity extends Activity {
         if (drawerGuidianButton != null && (drawerGuidian == null || drawerGuidian.getVisibility() != View.VISIBLE)) drawerGuidianButton.setText("归电  ›");
         if (drawerGuidianSettingsButton != null && (drawerGuidianSettings == null || drawerGuidianSettings.getVisibility() != View.VISIBLE)) drawerGuidianSettingsButton.setText("归电设置  ›");
         updateVersionUi();
-        applyVisualTheme();
+        String visualThemeName = AppPrefs.get(this).getString(AppPrefs.KEY_THEME, "白桃粉");
+        if (!visualThemeName.equals(lastAppliedVisualTheme)) applyVisualTheme();
         updateGuardianCalendarView();
     }
 
