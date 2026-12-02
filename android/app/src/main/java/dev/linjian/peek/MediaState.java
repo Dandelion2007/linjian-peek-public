@@ -3,6 +3,7 @@ package dev.linjian.peek;
 import android.app.Notification;
 import android.content.ComponentName;
 import android.content.Context;
+import android.media.AudioManager;
 import android.media.MediaDescription;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
@@ -11,9 +12,11 @@ import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
+import android.view.KeyEvent;
 
 import org.json.JSONObject;
 
@@ -27,6 +30,7 @@ import java.util.Locale;
  * 不读取聊天正文，不上传通知全文；只用于「此刻状态」卡片和 life_state 的 media_state。
  */
 public class MediaState {
+    private static final int UNKNOWN_PLAYBACK_STATE = -1;
     private static volatile Snapshot latest = Snapshot.empty("等待媒体通知");
 
     public static JSONObject collect(Context ctx) {
@@ -268,6 +272,202 @@ public class MediaState {
         }
     }
 
+    /**
+     * 把媒体状态“设为暂停”，而不是点击播放/暂停切换键。
+     *
+     * 这是幂等操作：媒体已经暂停时只返回 noop；重复调用不会恢复播放。
+     * 优先控制指定包名的 MediaSession。只有找不到可控会话、且指定应用就在前台时，
+     * 才发送单向 KEYCODE_MEDIA_PAUSE 作为兜底；永远不发送 PLAY_PAUSE toggle。
+     */
+    public static JSONObject ensurePaused(Context ctx, String targetPackage, long timeoutMs) {
+        JSONObject out = new JSONObject();
+        String target = targetPackage == null ? "" : targetPackage.trim();
+        long waitMs = Math.max(400L, Math.min(4000L, timeoutMs));
+        try {
+            out.put("operation", "ensure_media_paused");
+            out.put("target_package", target);
+            out.put("idempotent", true);
+            out.put("toggle_used", false);
+            out.put("permission_granted", hasNotificationListenerAccess(ctx));
+
+            MediaController controller = findController(ctx, target);
+            if (controller != null) return pauseController(ctx, controller, target, waitMs, out);
+
+            String foreground = ForegroundState.currentPackage(ctx);
+            out.put("foreground_package", foreground == null ? "" : foreground);
+            if (!empty(target) && !target.equals(foreground)) {
+                return out.put("ok", false)
+                        .put("verified", false)
+                        .put("status", "target_session_not_found")
+                        .put("action_taken", "none")
+                        .put("reason", "没有找到指定应用的活动媒体会话，且该应用不在前台；未发送全局媒体键，避免暂停错误的播放器。");
+            }
+
+            return dispatchPauseKey(ctx, target, waitMs, out);
+        } catch (Exception e) {
+            try {
+                out.put("ok", false)
+                        .put("verified", false)
+                        .put("status", "pause_failed")
+                        .put("action_taken", "none")
+                        .put("error", ScreenshotService.shortMsg(e));
+            } catch (Exception ignored) { }
+            return out;
+        }
+    }
+
+    private static JSONObject pauseController(Context ctx, MediaController controller, String target, long waitMs, JSONObject out) throws Exception {
+        String selected = controller.getPackageName() == null ? "" : controller.getPackageName();
+        int before = rawPlaybackState(controller);
+        Snapshot beforeSnapshot = fromController(ctx, controller);
+        out.put("method", "media_session")
+                .put("selected_package", selected)
+                .put("before_state", playbackState(before));
+        addSnapshotFields(out, beforeSnapshot);
+
+        if (isPausedLike(before)) {
+            if (beforeSnapshot != null) latest = beforeSnapshot;
+            return out.put("ok", true)
+                    .put("verified", true)
+                    .put("status", "paused")
+                    .put("action_taken", "noop_already_paused")
+                    .put("after_state", playbackState(before));
+        }
+
+        controller.getTransportControls().pause();
+        int after = before;
+        long deadline = SystemClock.uptimeMillis() + waitMs;
+        while (SystemClock.uptimeMillis() < deadline) {
+            try { Thread.sleep(120L); } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            after = rawPlaybackState(controller);
+            if (isPausedLike(after)) break;
+        }
+
+        Snapshot afterSnapshot = fromController(ctx, controller);
+        if (afterSnapshot != null) latest = afterSnapshot;
+        boolean verified = isPausedLike(after);
+        out.put("ok", true)
+                .put("verified", verified)
+                .put("status", verified ? "paused" : "pause_sent_unverified")
+                .put("action_taken", "pause")
+                .put("after_state", playbackState(after));
+        addSnapshotFields(out, afterSnapshot);
+        if (!verified) out.put("reason", "已发送单向 pause()；媒体会话未在等待时间内回报暂停。重复调用仍不会恢复播放。");
+        return out;
+    }
+
+    private static JSONObject dispatchPauseKey(Context ctx, String target, long waitMs, JSONObject out) throws Exception {
+        AudioManager audio = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) {
+            return out.put("ok", false)
+                    .put("verified", false)
+                    .put("status", "audio_manager_unavailable")
+                    .put("action_taken", "none");
+        }
+
+        long now = SystemClock.uptimeMillis();
+        audio.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0));
+        audio.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE, 0));
+
+        out.put("ok", true)
+                .put("verified", false)
+                .put("method", "media_pause_key")
+                .put("status", "pause_sent_unverified")
+                .put("action_taken", "pause_key")
+                .put("before_state", "unknown")
+                .put("after_state", "unknown")
+                .put("reason", "没有可读的 MediaSession；已发送单向 KEYCODE_MEDIA_PAUSE。该按键不会把暂停状态切回播放。");
+
+        long deadline = SystemClock.uptimeMillis() + waitMs;
+        while (SystemClock.uptimeMillis() < deadline) {
+            MediaController controller = findController(ctx, target);
+            if (controller != null) {
+                int after = rawPlaybackState(controller);
+                if (isPausedLike(after)) {
+                    Snapshot snapshot = fromController(ctx, controller);
+                    if (snapshot != null) latest = snapshot;
+                    out.put("verified", true)
+                            .put("status", "paused")
+                            .put("selected_package", controller.getPackageName())
+                            .put("after_state", playbackState(after));
+                    addSnapshotFields(out, snapshot);
+                    break;
+                }
+            }
+            try { Thread.sleep(120L); } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return out;
+    }
+
+    private static MediaController findController(Context ctx, String targetPackage) {
+        if (ctx == null || !hasNotificationListenerAccess(ctx)) return null;
+        try {
+            MediaSessionManager manager = (MediaSessionManager) ctx.getSystemService(Context.MEDIA_SESSION_SERVICE);
+            if (manager == null) return null;
+            List<MediaController> controllers = manager.getActiveSessions(new ComponentName(ctx, MediaNotificationService.class));
+            if (controllers == null || controllers.isEmpty()) return null;
+
+            String target = targetPackage == null ? "" : targetPackage.trim();
+            MediaController best = null;
+            int bestScore = Integer.MIN_VALUE;
+            for (MediaController controller : controllers) {
+                if (controller == null) continue;
+                String pkg = controller.getPackageName() == null ? "" : controller.getPackageName();
+                if (!empty(target) && !target.equals(pkg)) continue;
+                int state = rawPlaybackState(controller);
+                int candidateScore = controllerScore(state, controller.getMetadata() != null);
+                if (best == null || candidateScore > bestScore) {
+                    best = controller;
+                    bestScore = candidateScore;
+                }
+            }
+            return best;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static int rawPlaybackState(MediaController controller) {
+        try {
+            PlaybackState state = controller == null ? null : controller.getPlaybackState();
+            return state == null ? UNKNOWN_PLAYBACK_STATE : state.getState();
+        } catch (Exception ignored) {
+            return UNKNOWN_PLAYBACK_STATE;
+        }
+    }
+
+    private static boolean isPausedLike(int state) {
+        return state == PlaybackState.STATE_PAUSED
+                || state == PlaybackState.STATE_STOPPED
+                || state == PlaybackState.STATE_NONE
+                || state == PlaybackState.STATE_ERROR;
+    }
+
+    private static int controllerScore(int state, boolean hasMetadata) {
+        int score = hasMetadata ? 10 : 0;
+        if (state == PlaybackState.STATE_PLAYING) return score + 100;
+        if (state == PlaybackState.STATE_BUFFERING || state == PlaybackState.STATE_CONNECTING) return score + 80;
+        if (state == PlaybackState.STATE_PAUSED) return score + 60;
+        if (state == PlaybackState.STATE_STOPPED || state == PlaybackState.STATE_NONE) return score + 20;
+        return score;
+    }
+
+    private static void addSnapshotFields(JSONObject out, Snapshot snapshot) {
+        if (out == null || snapshot == null) return;
+        try {
+            out.put("app", snapshot.app)
+                    .put("title", snapshot.title)
+                    .put("artist", snapshot.artist)
+                    .put("album", snapshot.album);
+        } catch (Exception ignored) { }
+    }
+
     private static int score(Snapshot s) {
         int score = 0;
         if ("playing".equals(s.state)) score += 100;
@@ -283,9 +483,11 @@ public class MediaState {
 
     private static String playbackState(int state) {
         switch (state) {
+            case PlaybackState.STATE_NONE: return "none";
             case PlaybackState.STATE_PLAYING: return "playing";
             case PlaybackState.STATE_PAUSED: return "paused";
             case PlaybackState.STATE_STOPPED: return "stopped";
+            case PlaybackState.STATE_ERROR: return "error";
             case PlaybackState.STATE_BUFFERING: return "buffering";
             case PlaybackState.STATE_CONNECTING: return "connecting";
             case PlaybackState.STATE_FAST_FORWARDING: return "fast_forwarding";

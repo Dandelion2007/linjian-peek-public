@@ -2,6 +2,7 @@ package dev.linjian.peek;
 
 import android.app.Activity;
 import android.animation.ValueAnimator;
+import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Bitmap;
@@ -28,6 +29,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import org.json.JSONObject;
 
 /** 归电的沉浸式来电页；只调整展示，不改变归电判断与记录逻辑。 */
 public class GuidianActivity extends Activity {
@@ -127,15 +130,9 @@ public class GuidianActivity extends Activity {
         messageLp.topMargin = dp(5);
         body.addView(message, messageLp);
 
-        TextView quiet = text("不用急着回答，听见就好。", 9, theme.subtext, false);
-        quiet.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams quietLp = new LinearLayout.LayoutParams(-1, -2);
-        quietLp.topMargin = dp(9);
-        body.addView(quiet, quietLp);
-
         waveLine = new WaveLineView(theme);
         LinearLayout.LayoutParams waveLp = new LinearLayout.LayoutParams(dp(132), dp(40));
-        waveLp.topMargin = dp(12);
+        waveLp.topMargin = dp(18);
         body.addView(waveLine, waveLp);
 
         body.addView(new View(this), new LinearLayout.LayoutParams(1, 0, .58f));
@@ -155,13 +152,6 @@ public class GuidianActivity extends Activity {
         LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(dp(58), dp(72));
         right.leftMargin = dp(13);
         actions.addView(acceptAction, right);
-
-        TextView returnHint = text("接通后回到 " + GuidianState.targetLabel(this), 8, withAlpha(theme.subtext, .72f), false);
-        returnHint.setGravity(Gravity.CENTER);
-        returnHint.setLetterSpacing(.06f);
-        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(-1, -2);
-        hintLp.topMargin = dp(8);
-        body.addView(returnHint, hintLp);
 
         // Keep the controls away from the screen edge while preserving calm space above them.
         body.addView(new View(this), new LinearLayout.LayoutParams(1, dp(90)));
@@ -250,7 +240,7 @@ public class GuidianActivity extends Activity {
         acceptButton.setEnabled(false);
         if (rejectButton.getParent() instanceof View) ((View) rejectButton.getParent()).setEnabled(false);
         if (acceptButton.getParent() instanceof View) ((View) acceptButton.getParent()).setEnabled(false);
-        callState.setText("已接通 · 正在回到 " + GuidianState.targetLabel(this));
+        callState.setText("正在接通 · 返回 ChatGPT");
         callState.setTextColor(theme.primary);
         callerName.setText("已接通");
         acceptButton.setText("✓");
@@ -258,17 +248,18 @@ public class GuidianActivity extends Activity {
         avatarBox.clearAnimation();
         avatarBox.animate().scaleX(1.05f).scaleY(1.05f).setDuration(180).start();
         GuidianState.markReturned(this, "guidian_accept");
-        final android.content.Context appCtx = getApplicationContext();
-        final String target = GuidianState.targetPackage(this);
+        GuidianState.cancelNotification(this);
+        Context appContext = getApplicationContext();
         handler.postDelayed(() -> {
             finish();
-            handler.postDelayed(() -> {
-                String result = target == null || target.trim().isEmpty() ? "package_empty" : CompanionService.openPackageResult(appCtx, target.trim());
-                DebugState.append(appCtx, "归电接通打开目标：" + result + "；target=" + (target == null ? "" : target));
-                if (!result.startsWith("opened_")) {
-                    Toast.makeText(appCtx, "归电目标打开失败：" + result, Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                JSONObject result = CompanionService.openPackageAndConfirm(
+                        appContext, GuidianState.RETURN_TARGET_PACKAGE, 8000L);
+                GuidianState.recordReturnTargetResult(appContext, result);
+                if (!result.optBoolean("confirmed", false)) {
+                    GuidianState.showReturnFallbackNotification(appContext);
                 }
-            }, 260L);
+            }, "GuidianReturnChatGPT").start();
         }, 220L);
     }
 
@@ -366,6 +357,7 @@ public class GuidianActivity extends Activity {
 
     private void submitReason(String reason) {
         GuidianState.reject(this, reason);
+        GuidianState.cancelNotification(this);
         Toast.makeText(this, "好，" + AppPrefs.companionName(this) + "晚点再来", Toast.LENGTH_SHORT).show();
         finish();
     }

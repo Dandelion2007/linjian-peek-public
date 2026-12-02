@@ -1,15 +1,26 @@
-# 掌心窗公开版 v0.3.9.1
+# 掌心窗公开版 v0.3.9.7
 
-## v0.3.9.1 小金库账单管理、通知昵称与 Cloudflare MCP 同步
+## v0.3.9.7 幂等媒体暂停
 
-- 小金库已添加账单支持**左滑或长按**唤出「重新编辑」和「删除」操作。
-- 优化账单滑动识别，并在统计页补充当月账单明细，较早记录也可以重新编辑或删除。
-- 修复用户修改设置页昵称后，「休息眼睛」提醒仍固定显示“小猫”的问题；现统一读取用户设置的昵称。
-- Cloudflare MCP 补齐小金库账单编辑/删除能力，并同步陪伴者小金库申请与结果回写相关工具。
-- Cloudflare Worker 同步支持 `edit_wallet_record`、`delete_wallet_record`、`submit_companion_wallet_request`、`list_companion_wallet_requests`、`save_user_wallet_request_result`、`wallet_takeout_action`。
-- 同步两份 Cloudflare Worker 源码与 `/health` 版本标识，避免不同部署入口能力不一致。
-- 版本号：`0.3.9.1` / `30901`，固定签名保持不变。
-- 部署提示：手机 App 需重新构建并安装新 APK；使用 Cloudflare MCP 的用户需重新部署 Worker。
+- 新增 `ensure_media_paused`：把指定播放器设为暂停，而不是点击“播放/暂停”切换键。
+- 优先通过 MediaSession 对指定包名调用单向 `pause()`，并回读暂停状态。
+- 已经暂停时返回 `noop_already_paused`；重复调用不会恢复播放。
+- 找不到可控会话时仅发送 `KEYCODE_MEDIA_PAUSE`，从不发送 `KEYCODE_MEDIA_PLAY_PAUSE`。
+- 新增网易云音乐名称映射 `com.netease.cloudmusic`。
+- Android 版本号：`0.3.9.7` / `30907`，固定签名保持不变。
+
+## v0.3.9.6 日记渲染修复
+
+- 修复日记正文打开后被周期刷新改成另一种字体的问题。
+- 展开和收起只更新当前纸页，不再重建整页日记。
+- 阅读日记时暂停无关页面的周期界面刷新，并跳过长正文的主题遍历，减少滚动卡顿。
+- 精简归电页和设置页说明，状态区只保留真实状态与诊断信息。
+- 恢复 v0.3.9.4 的归电回到 ChatGPT、前台确认、失败时通知入口与轮询保活状态。
+- 修复展开较早日记后跳回末尾的问题，展开后保持当前纸页的屏幕位置。
+- 回家模式文案改为直接描述观察列表、提醒阈值与冷却时间。
+- MCP 与 Worker 的主动关心参数统一为当前动作，旧记录读取时会自动清理废弃字段。
+- 移除不再使用的小金库与外卖助手，并同步删除 Android 页面、后台执行器、服务端路由和 MCP 工具。
+- Android 版本号：`0.3.9.6` / `30906`。
 
 ## v0.3.9.0 MCP 兼容与日记批注读取修复
 
@@ -30,21 +41,10 @@
 
 ## v0.3.8.7 回家模式设置生效修复
 
-- 修复回家模式开关、强制抱回、阈值分钟、冷却分钟、返回目标输入后没有即时保存的问题。
 - 配置变化后清空回家模式当前计时与冷却缓存，避免关闭后仍沿用旧状态。
-- 只弹窗模式不再要求必须设置返回目标 APP；未设置返回目标时仍会按阈值发悬浮横幅。
+- 回家模式按观察列表和阈值发送普通提醒。
 - 观察 APP 列表为空时回退到默认观察包名：抖音、小红书。
 - 版本号：`0.3.8.7` / `30807`，固定签名保持不变。
-
-
-## v0.3.8.6 应用门禁 OPPO/ColorOS 修复
-
-- 应用门禁优先级调整为：**全屏锁定页 > 全屏悬浮遮罩 > 回到桌面兜底**。
-- 修复部分 OPPO/ColorOS 设备锁定 App 后仍能继续滑动的问题。
-- 锁定命令写入后会立即检查当前前台包名；如果被锁 App 已经在前台，会立刻触发门禁。
-- 无障碍触发增加窗口变化、内容变化、滑动事件兜底，减少“锁了但没等到窗口切换”的漏拦截。
-- 版本号：`0.3.8.6` / `30806`，固定签名保持不变。
-
 
 ## v0.3.8.6 页边纸条批注
 
@@ -59,74 +59,9 @@
 - 修复部分用户更新后“机能写日记正文，但保存时报日记本 id 对不上”的问题。
 - `write_diary_entry` 现在支持 `book_id` 留空，旧 ID 对不上时会按 `book_name` 或唯一日记本兜底。
 - 如果没有日记本，会自动创建默认「TA 的日记」再写入；如果有多本且无法判断，会返回候选项，不会乱写。
-- 其它模块不改动：专注模式、应用门禁、小金库、外卖助手和守护日历保持 v0.3.8.2 行为。
-
-## v0.3.8.6 守护页入口补丁
-
-- 修复普通用户在 App 前台找不到「专注模式」的问题。
-- 守护页 → 安心规则新增「专注模式」卡片，位置在「应用门禁」下面。
-- 点击后可查看专注状态、保存默认规则、开启 5 分钟测试；专注中可查看锁定页或结束专注。
-- 继续保留 MCP 远程工具，AI 仍可通过 `start_focus_mode` 等工具开启全机专注。
-
-## v0.3.8.6 专注模式与日记本重命名修复
-
-- 新增 Focus Mode 专注模式：AI 可通过 MCP 开启/结束/查询全机专注。
-- 专注锁定页支持“留言给他”和一次 1 分钟应急放行。
-- MCP `/health` 会显示 `focus_tools: true` 和专注工具清单，方便确认接口真的暴露。
-- 修复 `rename_diary_book`：缺少 `book_id` 时可通过 `old_name` 或唯一日记本自动重命名，减少模型反复调用 `list_diary_books`。
-- Render、Railway、局域网、Cloudflare Worker 相关代码都已随源码同步更新。
-
-
-## v0.3.8.6 MCP 新工具暴露修复
-
-这版修复部分 AI/MCP 客户端出现“后端 health 已经有新工具，但 ChatGPT 工具面板没有暴露双向申请/外卖助手接口”的问题。
-
-- 普通 `/mcp` 提前注册 `wallet_takeout_action` 统一入口，单独工具没刷出时也能通过 `action` 调用。
-- 新增 `/mcp-wallet` 专用端点，只暴露小金库、双向申请和外卖助手工具，减少被客户端工具数量限制截断的概率。
-- `/health` 增加 `mcp_wallet_endpoint`、`schema_exposure_fix`、`priority_tool`、`wallet_takeout_tools`，方便确认部署结果。
-- 原来的 `/mcp`、`/sse` 和手机端功能不变。
-
-## v0.3.8.6 外卖助手与小金库联动
-- 守护页新增「今天吃什么」入口，外卖助手作为单独页面存在，不塞进小金库。
-- 整合私人版外卖助手：单餐预算、今日外卖预算、口味偏好、常点外卖库、记住这道饭、帮我挑、打开链接、复制备注、点到付款页。
-- 外卖助手只帮用户整理、跳转和点到付款前；真正付款必须由用户本人确认。
-- 外卖计划可提交到小金库审批；小金库审批通过后会自动生成一条支出记录，避免“批完还要手动记账”。
-- 审批自动入账使用 approval_id/source_key 去重，重复处理同一申请不会重复计入支出。
-
-## v0.3.8.6 小金库双向审批闭环修复
-
-- 补全陪伴者发起申请、查看结果、用户理由写回的 MCP 闭环，不需要控制用户屏幕。
-- 用户处理陪伴者申请时，点击通过 / 暂缓 / 驳回后会弹出理由输入框，理由会写入审批记录。
-- 普通账单金额不再静默默认为 0；申请标题兼容 `item/title/purpose/content/name/note/reason`。
-- 最近消费卡片支持左滑展开操作，可编辑或删除账单；删除前会二次确认。
-- 新增 `save_user_wallet_request_result`、`edit_wallet_record`、`delete_wallet_record`，保留旧工具兼容。
-
-## v0.3.8.6 双向申请补全
-
-- MCP 新增 `submit_companion_wallet_request`：陪伴者可以主动提交一条申请，等待用户处理。
-- MCP 新增 `list_companion_wallet_requests`：陪伴者可以查看自己提交给用户的申请，以及用户通过、暂缓或驳回后的结果。
-- MCP 新增 `list_wallet_request_results`：按发起方和状态筛选申请记录，方便查看双方处理结果。
-- App 内「审批详情」支持用户处理陪伴者提交的申请：通过、暂缓、驳回。
-- 继续保留 `save_wallet_request_result`，用于更中性地保存处理结果。
-
-
-## v0.3.8.6 反馈修复
-
-- 应用门禁悬浮窗改为全屏触摸拦截兜底：全屏页受系统限制时，悬浮层会挡住下方 App 点击和滑动。
-- 小金库「待审批」统一改为「审批列表」，生活细节摘要改为“待处理/审批记录”，避免把历史记录误认成未处理。
-- 审批列表新增「我的申请」和「陪伴者的申请」分组，支持折叠查看，为双向申请做准备。
-- MCP 增加更中性的 `save_wallet_request_result` 处理结果工具，保留旧工具兼容。
-
-## v0.3.8.6 小金库更新
-- 守护页新增“小金库”：本地记账、预算规则、历史月份侧边栏、待审批详情。
-- 小金库默认保存在手机本地；MCP/AI 只能在用户配置连接后读取预算摘要、最近记录和待审批。
-- 陪伴者名字跟随设置页“陪伴者/AI 名称”，例如会显示“等待陪伴者审批”。
-- 开启通知读取权限后，可在本地识别疑似支付通知并生成待确认账单；不读取支付密码，不接管银行卡。
-
 
 ## v0.3.8.6 修复重点
 
-- 修复归电来电页「接通」后没有跳转到归电设置里指定包名的问题：接通后会读取 `guidian_target_package`，关闭来电页后再按包名启动目标 App，失败时写入调试日志并提示原因。
 - 修复陪伴页「xx 的行动」不显示 AI/MCP 工具调用记录的问题：MCP 行动会同步写入统一行动日志，手机端同步时会合并本地与远端行动记录，不再被本地旧记录遮挡。
 - Railway 文档改为手动双服务部署说明，移除 README 中未生成模板码的一键部署引导，避免用户误把 server 域名当成 MCP 域名。
 - 今日页「此刻状态」卡片新增媒体状态：用户开启通知使用权后，可显示正在播放的歌曲/音频标题、歌手、播放状态与来源 App。
@@ -162,9 +97,7 @@
 
 - 修复 MCP 状态读取容易超过 20 秒的问题：`get_phone_state` 改为快速读取服务器缓存，不再被活动日志记录或长轮询拖慢。
 - 缩短 MCP 到后端、命令排队和命令状态查询的默认等待时间，避免 Render 冷启动/网络波动时整条工具链卡死。
-- `open_app` / 门禁类工具增加空参数拦截：缺少 App 名称或包名时直接返回明确错误，不再下发到手机端形成 `package_empty`。
 - 增加常用 App 名称到包名的 MCP 侧兜底映射，例如小红书、抖音、微信、QQ、QQ音乐。
-- 保留 v0.3.6.3 的守护日历保存修复与应用门禁旧版工具名兼容。
 - 清理公开包里的 `server/.env` 与 `__pycache__`，只保留 `.env.example`。
 - 固定签名保持不变，可覆盖安装上一版公开版。
 
@@ -172,7 +105,6 @@
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/linzhi-524/linjian-peek-public)
 
 
-掌心窗公开版是一个可自部署的 Android 陪伴窗：手机端负责展示、截图/读屏、通知、日历、门禁与息屏等本机能力；同步后端负责保存状态和下发指令；MCP 服务负责把这些能力暴露给 AI 客户端使用。
 
 公开版对齐私人版的粉白卡片 UI，但不复制私人绑定内容。它适合作为公开模板，让用户自己填写名字、目标 App 和服务器配置。
 
@@ -180,9 +112,7 @@
 
 - **今日页**：今日窗语、今日专注、天气、下一件事、手机电量、此刻状态（姿态/光线/当前 App/授权后定位与媒体播放）、今日轨迹。
 - **陪伴页**：陪伴对象卡片、最近一句话、陪伴天数、下个纪念日、行动记录、归电入口，以及本机保存的“TA 的日记”。
-- **守护页**：守护日历、目标 App 设置、应用门禁、屏幕休息、提醒、天气、息屏。
 - **设置页**：服务器连接、Token、设备 ID、用户名称、陪伴对象名称、目标 App、权限、主动提醒、周期、主题、调试、版本更新、许可。
-- **MCP**：截图、读屏、点击、输入、通知、天气、日历、归电、门禁、屏幕休息、提醒、到访记录、关心策略等通用工具。
 
 公开版只保留适合公开发布和自部署的通用能力，不包含私人绑定内容、私人 Token、私人服务地址、固定人物关系或不可公开的专属接口。
 
@@ -194,7 +124,6 @@
 - `companionName`：AI 或陪伴对象名字，留空时默认“陪伴者”。
 - `targetApps`：目标 App 列表，每行一个，格式为 `名称|Android包名`，例如 `ChatGPT|com.openai.chatgpt`。
 
-姓名会用于主要界面文案、归电页、提醒、门禁和行动记录。目标 App 会用于归电目标、守护统计、门禁/屏幕休息、回家模式和 MCP 打开 App。
 
 ## 目录结构
 
@@ -213,15 +142,15 @@ update.json   版本更新信息
 
 1. 将源码包解压并覆盖到公开仓库根目录，确保 `.github`、`android`、`server`、`mcp` 位于根目录。
 2. 打开 GitHub 仓库 → **Actions** → **Build Android Public APK** → **Run workflow**。
-3. 构建成功后下载 `zhangxinchuang-public-v0.3.9.1-apk` artifact。
+3. 构建成功后下载 `zhangxinchuang-public-debug-apk` artifact。
 
 构建产物为：
 
 ```text
-android/Zhangxinchuang-public-v0.3.9.1.apk
+android/Zhangxinchuang-public-v0.3.9.7.apk
 ```
 
-版本名 `0.3.9.1`，版本码 `30901`。
+版本名 `0.3.9.7`，版本码 `30907`。
 
 ### 固定签名
 
@@ -428,23 +357,19 @@ Android 允许连接自建局域网 HTTP 地址；公网部署仍建议使用 HT
 MCP 详细工具说明见 [docs/mcp.md](docs/mcp.md)。常用工具分组如下：
 
 - **状态与截图**：`linjian_status`、`peek_screen`、`latest_screen`、`get_life_state`、`get_phone_state`、`get_screen_nodes`。
-- **点击与输入**：`tap_text`、`input_text`、`send_phone_command`、`run_sequence`、`run_preset`。
-- **App 控制**：`open_app`、`phone_home`、`phone_back`、`phone_recents`、`phone_screen_off`、`list_known_apps`、`save_known_app`。
+- **点击与输入**：`tap_text`、`input_text`、`send_phone_command`、`run_sequence`。
 - **通知与提醒**：`send_notification`、`set_alarm`、`get_weather_state`、`send_weather_notification`。
 - **日历与窗语**：`get_window_whisper`、`set_window_whisper`、`list_guardian_days`、`add_guardian_day`、`update_guardian_day`、`delete_guardian_day`。
 - **TA 的日记**：创建/重命名日记本，写入、读取、搜索、更新和删除本机日记；正文不默认上传云端。
 - **归电与关心**：`get_guidian_state`、`set_guidian_config`、`trigger_guidian`、`mark_guidian_returned`、`active_care_check`、`care_action`。
-- **门禁/屏幕休息**：`screen_break_app`、`temporary_screen_break_release`、`end_screen_break`、`extend_screen_break`、`get_screen_break_state`、`list_screen_break_apps`、`add_screen_break_app`、`set_screen_break_passphrase`。
 - **到访与活动**：`record_visit`、`get_last_visit`、`get_visit_history`、`get_visit_stats`、`get_activity_events`、`add_activity_event`、`get_companion_actions`。
 
-截图、读屏、自动点击、输入、门禁、息屏和自动评论都属于敏感能力，只应在本人设备、本人服务和明确授权的 MCP 客户端中使用。
 
 ## 安全边界
 
 - 不要公开 `LINJIAN_TOKEN`。
 - 不要把 MCP 服务连接到不可信客户端。
 - 不要用掌心窗管理别人的设备。
-- 自动发送评论、点击按钮、读屏、截图、门禁、息屏等动作建议默认手动确认。
 - 公开版不应写死私人姓名、私人关系、私人服务地址或私人接口。
 
 许可条款见 [LICENSE](LICENSE)。本项目不是 MIT/Apache/GPL 等开放源代码许可证；源码公开仅用于透明、学习、审计、个人自用部署和个人本地修改。未经项目作者明确书面许可，不得改名/换图标/换署名后重新发布衍生版本，也不得分发重新打包的 APK、镜像、压缩包或托管服务。
