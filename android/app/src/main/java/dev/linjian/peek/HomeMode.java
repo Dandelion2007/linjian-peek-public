@@ -7,7 +7,7 @@ import org.json.JSONObject;
 
 import java.util.Locale;
 
-/** 回家模式：看见指定 App 连续停留过久时，悬浮横幅提醒，必要时强制抱回目标 App。 */
+/** 回家模式：看见指定 App 连续停留过久时发送提醒。 */
 public class HomeMode {
     private static final long MIN = 60L * 1000L;
     private static final String KEY_CURRENT_PKG = "home_mode_current_pkg";
@@ -19,11 +19,9 @@ public class HomeMode {
         try {
             SharedPreferences p = AppPrefs.get(ctx);
             o.put("enabled", p.getBoolean(AppPrefs.KEY_HOME_MODE_ENABLED, false));
-            o.put("force", p.getBoolean(AppPrefs.KEY_HOME_MODE_FORCE, false));
-            o.put("watch_packages", p.getString(AppPrefs.KEY_HOME_WATCH_PACKAGES, "com.ss.android.ugc.aweme,com.xingin.xhs"));
+            o.put("watch_packages", AppPrefs.homeWatchPackages(ctx));
             o.put("threshold_minutes", p.getInt(AppPrefs.KEY_HOME_THRESHOLD_MIN, 10));
             o.put("cooldown_minutes", p.getInt(AppPrefs.KEY_HOME_COOLDOWN_MIN, 5));
-            o.put("target_package", AppPrefs.homeTargetPackage(ctx));
         } catch (Exception ignored) { }
         return o;
     }
@@ -32,23 +30,19 @@ public class HomeMode {
         try {
             SharedPreferences p = AppPrefs.get(ctx);
             if (!p.getBoolean(AppPrefs.KEY_HOME_MODE_ENABLED, false)) return "回家模式：关闭";
-            return "回家模式：开启" + (p.getBoolean(AppPrefs.KEY_HOME_MODE_FORCE, false) ? "（强制抱回）" : "（只弹窗）") +
-                    "\n盯住：" + p.getString(AppPrefs.KEY_HOME_WATCH_PACKAGES, "com.ss.android.ugc.aweme,com.xingin.xhs") +
-                    "\n超过：" + p.getInt(AppPrefs.KEY_HOME_THRESHOLD_MIN, 10) + " 分钟  冷却：" + p.getInt(AppPrefs.KEY_HOME_COOLDOWN_MIN, 5) + " 分钟" +
-                    "\n抱回：" + AppPrefs.homeTargetLabel(ctx);
+            return "回家模式：开启" +
+                    "\n观察：" + AppPrefs.homeWatchPackages(ctx) +
+                    "\n提醒阈值：" + p.getInt(AppPrefs.KEY_HOME_THRESHOLD_MIN, 10) + " 分钟  冷却：" + p.getInt(AppPrefs.KEY_HOME_COOLDOWN_MIN, 5) + " 分钟";
         } catch (Exception e) { return "回家模式读取失败：" + ScreenshotService.shortMsg(e); }
     }
 
     public static void evaluate(Context ctx, JSONObject state) {
         try {
             SharedPreferences p = AppPrefs.get(ctx);
-            if (!p.getBoolean(AppPrefs.KEY_HOME_MODE_ENABLED, false)) return;
+            if (!p.getBoolean(AppPrefs.KEY_HOME_MODE_ENABLED, false)) { resetTracking(ctx); return; }
             String pkg = state.optString("current_package", "").trim();
-            if (pkg.length() == 0 || pkg.equals(ctx.getPackageName())) return;
-            String target = AppPrefs.homeTargetPackage(ctx);
-            if (target.isEmpty()) return;
-            if (pkg.equals(target)) { resetCurrent(p); return; }
-            if (!isWatched(p.getString(AppPrefs.KEY_HOME_WATCH_PACKAGES, "com.ss.android.ugc.aweme,com.xingin.xhs"), pkg)) { resetCurrent(p); return; }
+            if (pkg.length() == 0 || pkg.equals(ctx.getPackageName())) { resetCurrent(p); return; }
+            if (!isWatched(AppPrefs.homeWatchPackages(ctx), pkg)) { resetCurrent(p); return; }
 
             long now = System.currentTimeMillis();
             String current = p.getString(KEY_CURRENT_PKG, "");
@@ -66,12 +60,8 @@ public class HomeMode {
 
             p.edit().putLong(KEY_LAST_FIRE, now).apply();
             String app = state.optString("current_app", pkg);
-            boolean popup = CompanionService.showReminderNotification(ctx, "掌心窗回家模式", AppPrefs.userName(ctx) + "，你在 " + app + " 停了 " + ((now - start) / MIN) + " 分钟。休息一下，回到" + AppPrefs.companionName(ctx) + "这里吧。");
+            boolean popup = CompanionService.showHomeModeNotification(ctx, "掌心窗回家模式", AppPrefs.userName(ctx) + "，你在 " + app + " 停了 " + ((now - start) / MIN) + " 分钟。休息一下，回到" + AppPrefs.companionName(ctx) + "这里吧。");
             DebugState.append(ctx, popup ? "回家模式已发悬浮横幅提醒：" + pkg : "回家模式提醒失败：" + pkg);
-            if (p.getBoolean(AppPrefs.KEY_HOME_MODE_FORCE, false)) {
-                String result = CompanionService.openPackageResult(ctx, target);
-                DebugState.append(ctx, "回家模式强制抱回：" + result);
-            }
         } catch (Exception e) {
             DebugState.append(ctx, "回家模式异常：" + ScreenshotService.shortMsg(e));
         }
@@ -85,6 +75,17 @@ public class HomeMode {
             if (s.length() > 0 && s.equals(target)) return true;
         }
         return false;
+    }
+
+    public static void resetTracking(Context ctx) {
+        try {
+            AppPrefs.get(ctx).edit()
+                    .putString(KEY_CURRENT_PKG, "")
+                    .putLong(KEY_CURRENT_START, 0L)
+                    .putLong(KEY_LAST_FIRE, 0L)
+                    .apply();
+            CompanionService.cancelHomeModeNotification(ctx);
+        } catch (Exception ignored) { }
     }
 
     private static void resetCurrent(SharedPreferences p) {

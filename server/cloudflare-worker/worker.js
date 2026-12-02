@@ -1,4 +1,4 @@
-const VERSION = "0.3.8.6-public-diary-annotations";
+const VERSION = "0.3.9.7";
 // MCP Apps clients cache UI resources by URI. Change the URI whenever the HTML changes.
 const STICKER_WIDGET_URI = "ui://linjian/sticker-card-v0433.html";
 const STICKER_WIDGET_ORIGIN = "https://linjian-peek-cloudflare.linzhi524.workers.dev";
@@ -9,19 +9,14 @@ const KNOWN_APPS = {
   "QQ": "com.tencent.mobileqq", qq: "com.tencent.mobileqq",
   "抖音": "com.ss.android.ugc.aweme", douyin: "com.ss.android.ugc.aweme",
   "ChatGPT": "com.openai.chatgpt", chatgpt: "com.openai.chatgpt",
+  "网易云音乐": "com.netease.cloudmusic", "网易云": "com.netease.cloudmusic", cloudmusic: "com.netease.cloudmusic",
   Speedcat: "", speedcat: ""
 };
 const ALLOWED_ACTIONS = new Set([
-  "noop", "peek", "play_audio", "play_lingyin", "play_jingming", "open_app", "home", "back", "recents",
-  "screen_off", "turn_screen_off", "lock_screen", "phone_screen_off", "tap", "swipe", "set_alarm", "send_notification",
-  "run_sequence", "save_known_app", "get_screen_nodes", "tap_text", "input_text", "lock_app", "unlock_app",
-  "temporary_unlock_app", "extend_lock", "deny_unlock_request", "get_zhizhi_now", "get_lock_state", "set_emergency_passphrase",
-  "add_locked_app", "remove_locked_app", "list_lockable_apps", "screen_break_app", "start_screen_break", "screen_break",
-  "end_screen_break", "stop_screen_break", "temporary_screen_break_release", "temporary_screen_release", "extend_screen_break",
-  "deny_screen_break_release_request", "deny_break_release_request", "get_screen_break_state", "set_screen_break_passphrase",
-  "add_screen_break_app", "remove_screen_break_app", "list_screen_break_apps", "get_focus_status", "start_focus_mode", "end_focus_mode", "set_focus_plan", "request_focus_unlock", "reply_focus_request", "approve_focus_unlock", "deny_focus_unlock", "temporary_focus_unlock", "get_guidian_state", "set_guidian_config",
+  "noop", "peek", "play_audio", "play_lingyin", "play_jingming", "open_app", "ensure_media_paused", "home", "back", "recents",
+  "tap", "swipe", "set_alarm", "send_notification", "run_sequence", "save_known_app", "get_screen_nodes", "tap_text", "input_text", "get_zhizhi_now", "get_guidian_state", "set_guidian_config",
   "trigger_guidian", "mark_guidian_returned", "get_calendar_state", "upsert_calendar_event", "add_calendar_event", "delete_calendar_event",
-  "get_wallet_state", "get_wallet_month_state", "list_wallet_months", "add_wallet_record", "list_wallet_pending", "list_wallet_approvals", "submit_wallet_approval", "confirm_wallet_record", "decide_wallet_approval", "save_wallet_request_result", "update_wallet_request_result", "get_wallet_rules", "set_wallet_rules", "wallet_approval_request", "get_takeout_state", "list_takeout_cards", "list_takeout_meals", "remember_takeout_meal", "remember_current_takeout_meal", "set_takeout_budget", "set_takeout_preferences", "add_takeout_card", "save_takeout_card", "update_takeout_card", "remove_takeout_card", "delete_takeout_card", "suggest_takeout_options", "create_takeout_plan", "takeout_wallet_request", "open_takeout_link", "copy_takeout_note", "record_takeout_order", "prepare_takeout_checkout", "auto_takeout_checkout", "get_takeout_checkout_status", "cancel_takeout_checkout", "create_diary_book", "list_diary_books", "rename_diary_book", "update_diary_book_cover", "write_diary_entry", "list_diary_entries", "read_diary_entry", "read_diary_entry_with_annotations", "add_diary_annotation", "list_diary_annotations", "mark_diary_annotations_seen", "delete_diary_annotation", "search_diary_entries", "update_diary_entry", "delete_diary_entry", "delete_diary_book"
+  "create_diary_book", "list_diary_books", "rename_diary_book", "update_diary_book_cover", "write_diary_entry", "list_diary_entries", "read_diary_entry", "read_diary_entry_with_annotations", "add_diary_annotation", "list_diary_annotations", "mark_diary_annotations_seen", "delete_diary_annotation", "search_diary_entries", "update_diary_entry", "delete_diary_entry", "delete_diary_book"
 ]);
 
 export default {
@@ -51,16 +46,12 @@ async function handle(request, env) {
     if (path === "/api/poll") return pollCommand(env, url);
     if (path === "/api/command/status") return commandStatus(env, url);
     if (path === "/api/device/state" || path === "/api/life_state") return getDeviceState(env, url);
-    if (path === "/api/wallet_state") return getNestedState(env, url, "wallet_state");
-    if (path === "/api/takeout_state") return getNestedState(env, url, "takeout_state");
     if (path === "/api/guidian_state") return getNestedState(env, url, "guidian_state");
     if (path === "/api/voice_tone") return getNestedState(env, url, "voice_tone");
     if (path === "/api/companion/state") return getCompanionState(env, url);
     if (path === "/api/activity/events") return listActivityEvents(env, url);
     if (path === "/api/latest.json") return latestMeta(env);
     if (path === "/api/latest") return latestScreenshot(env);
-    if (path === "/api/appgate/unlock_requests") return listUnlockRequests(env);
-    if (path === "/api/focus_state") return getNestedState(env, url, "focus_mode");
     if (path === "/api/stickers/list") return listStickersApi(env, url);
     if (path === "/api/stickers/search") return searchStickersApi(env, url);
     if (path === "/api/jingming/latest") return json({ ok: true, jingming: {}, note: "cloudflare_lite_no_audio_generation" });
@@ -72,11 +63,9 @@ async function handle(request, env) {
     if (path === "/api/command") return queueCommand(env, await readJson(request));
     if (path === "/api/device/state") return saveDeviceState(env, await readJson(request));
     if (path === "/api/device/report") return saveDeviceReport(env, await readJson(request));
-    if (path === "/api/takeout/resolve_jd_link") { const body = await readJson(request); return json(await resolveJdShareLink(body.url || body.link || "", body.item_query || body.query || "")); }
     if (path === "/api/activity/events") return saveActivityEvent(env, await readJson(request));
     if (path === "/api/companion/whisper") return saveWhisper(env, await readJson(request));
     if (path === "/api/companion/action") return saveCompanionAction(env, await readJson(request));
-    if (path === "/api/appgate/unlock_request") return saveUnlockRequest(env, await readJson(request));
     if (path === "/api/stickers/upload") return uploadStickerApi(env, await readJson(request));
     if (path === "/api/stickers/update") return updateStickerApi(env, await readJson(request));
     if (path === "/api/stickers/delete") return deleteStickerApi(env, await readJson(request));
@@ -109,154 +98,6 @@ function json(payload, status = 200) {
   return new Response(JSON.stringify(payload), { status, headers: corsHeaders({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }) });
 }
 
-
-function jdHostAllowed(hostname) {
-  const h = String(hostname || "").toLowerCase();
-  return h === "3.cn" || h.endsWith(".3.cn") || h === "jd.com" || h.endsWith(".jd.com");
-}
-function jdLoginLike(urlValue) {
-  try {
-    const h = new URL(urlValue).hostname.toLowerCase();
-    return h.includes("plogin") || h.includes("passport") || h.includes("login");
-  } catch { return false; }
-}
-function nestedDecode(value) {
-  let s = String(value || "").trim();
-  for (let i = 0; i < 4; i++) {
-    try {
-      const d = decodeURIComponent(s.replace(/\+/g, "%20"));
-      if (d === s) break;
-      s = d;
-    } catch { break; }
-  }
-  return s.replace(/&amp;/g, "&").trim();
-}
-function jdUsefulTarget(value) {
-  const s = nestedDecode(value);
-  if (/^openapp\.jdmobile:\/\//i.test(s)) return s;
-  try {
-    const u = new URL(s);
-    if (!/^https?:$/.test(u.protocol) || !jdHostAllowed(u.hostname)) return "";
-    if (u.hostname === "3.cn" || u.hostname.endsWith(".3.cn") || jdLoginLike(s)) return "";
-    return u.href;
-  } catch { return ""; }
-}
-function extractJdReturnTarget(value, depth = 0) {
-  if (depth > 3) return "";
-  const direct = jdUsefulTarget(value);
-  if (direct) return direct;
-  let u;
-  try { u = new URL(String(value || "").trim()); }
-  catch { try { u = new URL(nestedDecode(value)); } catch { return ""; } }
-  const preferred = ["returnurl", "return_url", "returnUrl", "redirect", "redirect_url", "redirectUrl", "target", "targetUrl", "jumpUrl", "jumpurl", "url", "to"];
-  for (const key of preferred) {
-    const raw = u.searchParams.get(key);
-    if (!raw) continue;
-    const decoded = nestedDecode(raw);
-    const hit = jdUsefulTarget(decoded) || extractJdReturnTarget(decoded, depth + 1);
-    if (hit) return hit;
-  }
-  for (const [key, raw] of u.searchParams.entries()) {
-    if (!/(return|redirect|target|jump|url)/i.test(key) || !raw) continue;
-    const decoded = nestedDecode(raw);
-    const hit = jdUsefulTarget(decoded) || extractJdReturnTarget(decoded, depth + 1);
-    if (hit) return hit;
-  }
-  return "";
-}
-function htmlUnescape(value) {
-  return String(value || "")
-    .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-    .replace(/\\u0026/gi, "&").replace(/\\u003d/gi, "=").replace(/\\\//g, "/");
-}
-function extractJdTargetFromHtml(html, baseUrl) {
-  const s = htmlUnescape(String(html || "").slice(0, 600000));
-  const openapp = s.match(/openapp\.jdmobile:\/\/[^\s"'<>]+/i);
-  if (openapp) return nestedDecode(openapp[0]);
-  const patterns = [
-    /(?:returnurl|returnUrl|redirectUrl|jumpUrl|targetUrl)["']?\s*[:=]\s*["']([^"']+)["']/i,
-    /<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url=([^"']+)["']/i,
-    /(?:location\.href|location\.replace\(|window\.location)\s*=?\s*\(?["']([^"']+)["']/i
-  ];
-  for (const re of patterns) {
-    const m = s.match(re);
-    if (!m) continue;
-    let v = htmlUnescape(m[1]);
-    try { v = new URL(v, baseUrl).href; } catch {}
-    const hit = jdUsefulTarget(v) || extractJdReturnTarget(v);
-    if (hit) return hit;
-  }
-  const urls = s.match(/https?:\\?\/\\?\/[^\s"'<>]+/gi) || [];
-  for (const raw of urls.slice(0, 80)) {
-    const v = htmlUnescape(raw);
-    const hit = jdUsefulTarget(v) || extractJdReturnTarget(v);
-    if (hit) return hit;
-  }
-  return "";
-}
-function buildJdOpenApp(targetUrl) {
-  const target = nestedDecode(targetUrl);
-  if (/^openapp\.jdmobile:\/\//i.test(target)) return target;
-  const params = { category: "jump", des: "m", url: target };
-  return "openapp.jdmobile://virtual?params=" + encodeURIComponent(JSON.stringify(params));
-}
-function buildJdSearchOpenApp(keyword) {
-  const q = String(keyword || "").trim();
-  if (!q) return "";
-  const params = { category: "jump", des: "productList", keyWord: q, from: "search" };
-  return "openapp.jdmobile://virtual?params=" + encodeURIComponent(JSON.stringify(params));
-}
-async function resolveJdShareLink(rawUrl, itemQuery = "") {
-  let start;
-  try { start = new URL(String(rawUrl || "").trim()); }
-  catch { return { ok: false, error: "invalid_url" }; }
-  if (start.protocol !== "https:" || !(start.hostname === "3.cn" || start.hostname.endsWith(".3.cn"))) {
-    const direct = jdUsefulTarget(start.href);
-    return direct ? { ok: true, resolved_url: direct, openapp_url: buildJdOpenApp(direct), source: "already_direct", hops: [] }
-                  : { ok: false, error: "jd_shortlink_required" };
-  }
-  let current = start.href;
-  const hops = [];
-  for (let i = 0; i < 8; i++) {
-    let resp;
-    try {
-      resp = await fetch(current, {
-        method: "GET", redirect: "manual",
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126 Mobile Safari/537.36",
-          "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
-          "Accept-Language": "zh-CN,zh;q=0.9"
-        }
-      });
-    } catch (err) {
-      return { ok: false, error: "jd_shortlink_fetch_failed", detail: String(err), hops, search_openapp: buildJdSearchOpenApp(itemQuery) };
-    }
-    const loc = resp.headers.get("location");
-    if (loc) {
-      let next;
-      try { next = new URL(loc, current).href; }
-      catch { return { ok: false, error: "bad_redirect", hops, search_openapp: buildJdSearchOpenApp(itemQuery) }; }
-      hops.push(next);
-      const embedded = extractJdReturnTarget(next);
-      if (embedded) return { ok: true, resolved_url: embedded, openapp_url: buildJdOpenApp(embedded), source: "redirect_return_url", hops, search_openapp: buildJdSearchOpenApp(itemQuery) };
-      const direct = jdUsefulTarget(next);
-      if (direct) return { ok: true, resolved_url: direct, openapp_url: buildJdOpenApp(direct), source: "redirect", hops, search_openapp: buildJdSearchOpenApp(itemQuery) };
-      let nu;
-      try { nu = new URL(next); } catch { break; }
-      if (!jdHostAllowed(nu.hostname)) return { ok: false, error: "redirect_left_jd", hops, search_openapp: buildJdSearchOpenApp(itemQuery) };
-      current = next;
-      continue;
-    }
-    let html = "";
-    try { html = await resp.text(); } catch {}
-    const fromHtml = extractJdTargetFromHtml(html, current);
-    if (fromHtml) return { ok: true, resolved_url: fromHtml, openapp_url: buildJdOpenApp(fromHtml), source: "html", hops, search_openapp: buildJdSearchOpenApp(itemQuery) };
-    const directCurrent = jdUsefulTarget(current);
-    if (directCurrent) return { ok: true, resolved_url: directCurrent, openapp_url: buildJdOpenApp(directCurrent), source: "final_url", hops, search_openapp: buildJdSearchOpenApp(itemQuery) };
-    break;
-  }
-  return { ok: false, error: "jd_target_not_found", hops, search_openapp: buildJdSearchOpenApp(itemQuery) };
-}
 
 const MCP_PROTOCOL_VERSION = "2025-06-18";
 
@@ -300,46 +141,26 @@ const MCP_TOOLS = [
 
   { name: "send_notification", description: "发送手机系统通知提醒。", inputSchema: obj({ title: str("掌心窗提醒"), message: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["message"]) },
   { name: "open_app", description: "打开指定 App；app 可填 小红书/微信/QQ/抖音/ChatGPT，或传 package。", inputSchema: obj({ app: str(""), package: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
+  { name: "ensure_media_paused", description: "把指定播放器稳定设为暂停。该操作幂等，重复调用不会恢复播放；不要再用坐标点击播放/暂停切换键验证。", inputSchema: obj({ app: str(""), package: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
   { name: "phone_home", description: "让手机回到桌面。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
   { name: "phone_back", description: "让手机返回上一页。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
   { name: "phone_recents", description: "打开最近任务。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "phone_screen_off", description: "让手机立即息屏/锁屏。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
   { name: "set_alarm", description: "设置系统闹钟；可传 hour/minute 或 minutes。", inputSchema: obj({ hour: int(null), minute: int(null), minutes: int(null), message: str("掌心窗提醒"), vibrate: bool(true), skip_ui: bool(true), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
   { name: "run_sequence", description: "一次执行多步手机动作，并让手机端返回每一步成功/失败日志。", inputSchema: obj({ steps: arr(anyObj()), stop_on_error: bool(true), device_id: str(DEFAULT_DEVICE), wait_seconds: int(25) }, ["steps"]) },
-  { name: "run_preset", description: "执行掌心窗预设连招：come_home、open_xhs、recents_to_xhs、bedtime_back。", inputSchema: obj({ preset: str("come_home"), device_id: str(DEFAULT_DEVICE), x: num(540), y: num(1200), wait_seconds: int(25) }) },
   { name: "save_known_app", description: "把一个应用昵称和包名保存到手机端应用白名单。", inputSchema: obj({ alias: str(""), package: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["alias", "package"]) },
   { name: "list_known_apps", description: "列出 Cloudflare 侧预置 App 包名白名单。", inputSchema: obj({}) },
 
-  { name: "trigger_guidian", description: "触发归电全屏页，把用户叫回掌心窗/ChatGPT。", inputSchema: obj({ title: str("陪伴对象在叫你"), message: str("回来一下。"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
+  { name: "trigger_guidian", description: "显示一次掌心窗归电提醒页并等待手机回传执行状态。", inputSchema: obj({ title: str("陪伴对象在叫你"), message: str("回来一下。"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
   { name: "get_guidian_state", description: "读取归电状态。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE) }) },
-  { name: "set_guidian_config", description: "调整归电设置：开关、间隔、冷却、每日上限、安静时段、主题和文案池。", inputSchema: obj({ enabled: bool(undefined), allow_remote: bool(undefined), interval_minutes: int(undefined), cooldown_minutes: int(undefined), daily_max: int(undefined), quiet_enabled: bool(undefined), quiet_start: str(undefined), quiet_end: str(undefined), fullscreen: bool(undefined), target_package: str(undefined), theme: str(undefined), prompts: str(undefined), quick_reasons: str(undefined), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "mark_guidian_returned", description: "手动标记用户已经回到掌心窗。", inputSchema: obj({ source: str("mcp"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
+  { name: "set_guidian_config", description: "调整归电提醒设置：开关、间隔、提醒冷却、每日上限、安静时段、主题和文案池。", inputSchema: obj({ enabled: bool(undefined), allow_remote: bool(undefined), interval_minutes: int(undefined), cooldown_minutes: int(undefined), daily_max: int(undefined), quiet_enabled: bool(undefined), quiet_start: str(undefined), quiet_end: str(undefined), fullscreen: bool(undefined), theme: str(undefined), prompts: str(undefined), quick_reasons: str(undefined), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
+  { name: "mark_guidian_returned", description: "手动记录用户已经回应归电。", inputSchema: obj({ source: str("mcp"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
 
-  { name: "screen_break_app", description: "对指定 App 开启门禁/屏幕休息，支持紧急口令。", inputSchema: obj({ app: str(""), package: str(""), duration_minutes: num(30), mode: str("medium"), reason: str(""), message: str("回到掌心窗。"), emergency_passphrase: str(""), emergency_unlock_minutes: int(5), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "temporary_screen_break_release", description: "临时放行一个正在休息中的 App。", inputSchema: obj({ app: str(""), package: str(""), minutes: num(10), allow_type: str("real_time"), max_window_minutes: num(30), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "end_screen_break", description: "结束指定 App 的门禁/屏幕休息。", inputSchema: obj({ app: str(""), package: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "extend_screen_break", description: "延长指定 App 的门禁/屏幕休息。", inputSchema: obj({ app: str(""), package: str(""), minutes: num(10), reason: str(""), message: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "deny_screen_break_release_request", description: "拒绝这次恢复申请，并在手机端日志留下原因。", inputSchema: obj({ app: str(""), package: str(""), message: str("这次先不放行，回到掌心窗。"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "get_screen_break_state", description: "读取手机端门禁/屏幕休息状态。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "list_screen_break_apps", description: "让手机列出可作为屏幕休息对象的已安装 App。", inputSchema: obj({ max: int(80), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "add_screen_break_app", description: "把一个 App 加到可管理名单。", inputSchema: obj({ alias: str(""), package: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["alias", "package"]) },
-  { name: "set_screen_break_passphrase", description: "为某个 App 当前休息状态设置/更新紧急口令。", inputSchema: obj({ app: str(""), package: str(""), passphrase: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["passphrase"]) },
-  { name: "get_screen_break_release_requests", description: "查看手机端提交的恢复申请。", inputSchema: obj({}) },
-
-
-  { name: "get_focus_status", description: "读取掌心窗专注模式状态：是否正在全屏锁定、剩余时间、应急次数、留言给他小窗消息和最近求助。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE) }) },
-  { name: "start_focus_mode", description: "开启全机专注：解锁后也会回到全屏锁定页，只留留言给他和应急放行；锁单个 App 请使用应用门禁。", inputSchema: obj({ duration_minutes: num(30), goal: str("早点休息"), target: str(""), mode: str("strict"), scope: str("full_phone"), managed_by_ai: bool(true), message: str("你提前把这段时间交给我了，我会帮你守住。"), guard_message: str(""), emergency_total: int(1), emergency_minutes: int(5), screen_off: bool(false), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "end_focus_mode", description: "结束掌心窗专注模式。只在用户明确要求结束或测试时使用；不要在半夜随便替用户解除。", inputSchema: obj({ reason: str("manual_end"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "set_focus_plan", description: "保存全机专注默认规则：目标、应急次数、每次应急分钟数和提醒文案；锁单个 App 请使用应用门禁。", inputSchema: obj({ enabled: bool(true), goal: str("早点休息"), target: str(""), mode: str("strict"), scope: str("full_phone"), managed_by_ai: bool(true), message: str("你提前把这段时间交给我了，我会帮你守住。"), guard_message: str(""), emergency_total: int(1), emergency_minutes: int(5), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "reply_focus_request", description: "回复锁定页“留言给他”小窗里的用户求助，只留言不放行。", inputSchema: obj({ message: str("我在。先别急，把原因告诉我。"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["message"]) },
-  { name: "approve_focus_unlock", description: "批准一次专注模式应急放行，默认 5 分钟；时间到后会重新锁住。", inputSchema: obj({ minutes: int(5), message: str("应急放行已批准，时间到我会重新守住你。"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "deny_focus_unlock", description: "拒绝这次专注模式放行申请，并在锁定页小窗里留下回复。", inputSchema: obj({ message: str("这次先不放行，我陪你把这段时间守住。"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
   { name: "get_care_policy", description: "读取掌心窗主动关心策略。", inputSchema: obj({}) },
   { name: "set_care_policy", description: "设置掌心窗主动关心策略。", inputSchema: obj({ active_care_enabled: bool(undefined), consent_mode: str(""), care_style: str(""), allowed_actions: arr({ type: "string" }), sensitive_apps_json: str(""), quiet_start: str(""), quiet_end: str(""), timezone_offset: str(""), repeat_cooldown_minutes: int(undefined), history_limit: int(undefined), notes: str(""), policy_json: str("") }) },
-  { name: "record_care_event", description: "记录一次陪伴对象主动关心动作，避免短时间重复提醒。", inputSchema: obj({ action: str(""), target_app: str(""), package: str(""), reason: str(""), result: str(""), tone: str(""), device_id: str(DEFAULT_DEVICE) }, ["action"]) },
+  { name: "record_care_event", description: "记录一次陪伴对象主动关心动作，避免短时间重复提醒。", inputSchema: obj({ action: str(""), reason: str(""), result: str(""), tone: str(""), device_id: str(DEFAULT_DEVICE) }, ["action"]) },
   { name: "get_care_history", description: "读取最近主动关心记录。", inputSchema: obj({ limit: int(20) }) },
   { name: "active_care_check", description: "综合手机状态、归电状态、最近关心记录和策略，给陪伴对象提供主动关心判断信息。", inputSchema: obj({ reason: str(""), care_intent: str("check_in"), device_id: str(DEFAULT_DEVICE) }, ["reason"]) },
-  { name: "care_action", description: "执行陪伴对象已经判断好的关心动作：通知、归电、门禁、打开 App、闹钟等。", inputSchema: obj({ action: str("no_action"), target_app: str(""), package: str(""), duration_minutes: int(30), title: str("掌心窗提醒"), message: str("宝宝，看一眼这里。"), hour: int(undefined), minute: int(undefined), reason: str(""), tone: str("firm_affectionate"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["action", "reason"]) },
+  { name: "care_action", description: "执行关心动作：通知、归电提醒、闹钟或记录本轮不打扰。", inputSchema: obj({ action: str("no_action"), title: str("掌心窗提醒"), message: str("宝宝，看一眼这里。"), hour: int(undefined), minute: int(undefined), reason: str(""), tone: str("firm_affectionate"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["action", "reason"]) },
 
   { name: "record_visit", description: "记录一次用户来找陪伴对象的到访时间。", inputSchema: obj({ source: str("chatgpt"), event: str("visit"), note: str("用户来找陪伴对象"), mood: str(""), conversation_hint: str(""), timezone_offset: str(""), duplicate_window_minutes: num(5) }) },
   { name: "get_last_visit", description: "读取用户最近一次来找陪伴对象的时间。", inputSchema: obj({ source: str(""), timezone_offset: str("") }) },
@@ -348,39 +169,8 @@ const MCP_TOOLS = [
 
   { name: "get_weather_state", description: "读取手机最近上报的天气/地区状态。Cloudflare 版不外连天气服务。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), city: str("") }) },
   { name: "send_weather_notification", description: "根据手机最近上报天气/地区，给手机发送一条天气提醒通知。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), city: str(""), title: str("掌心窗天气提醒"), wait_seconds: int(8) }) },
-  { name: "get_wallet_state", description: "读取掌心窗小金库当前月份：预算、已花、剩余、审批列表和最近账单。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE) }) },
-  { name: "get_wallet_month_state", description: "读取小金库指定月份的预算、支出、分类和账单明细。", inputSchema: obj({ month: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "list_wallet_months", description: "读取小金库历史月份摘要。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "add_wallet_record", description: "给小金库添加一笔账单；可设为待确认。", inputSchema: obj({ amount: num(undefined), type: str("expense"), category: str("其他"), merchant: str(""), note: str(""), require_confirm: bool(false), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["amount"]) },
-  { name: "list_wallet_pending", description: "读取小金库待审批/待确认列表。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "list_wallet_approvals", description: "读取小金库花钱审批申请和审批结果。", inputSchema: obj({ month: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "submit_wallet_approval", description: "提交一条花钱申请，等待机审批。", inputSchema: obj({ amount: num(undefined), item: str(""), category: str("其他"), merchant: str(""), reason: str(""), necessity: int(3), impulse: int(3), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["amount"]) },
-  { name: "confirm_wallet_record", description: "确认、忽略或修改一条小金库待确认账单。", inputSchema: obj({ id: str(""), decision: str("confirm"), amount: num(undefined), category: str(""), note: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["id"]) },
-  { name: "decide_wallet_approval", description: "兼容旧版：处理一条小金库申请并写入回复。新配置优先使用 save_wallet_request_result。", inputSchema: obj({ id: str(""), decision: str("approved"), message: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["id"]) },
-  { name: "save_wallet_request_result", description: "保存一条小金库申请的处理结果和备注。用 ok/hold/no 表示通过、暂缓、驳回，减少平台误拦。", inputSchema: obj({ id: str(""), status: str("ok"), note: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["id"]) },
-  { name: "update_wallet_request_result", description: "更新一条小金库申请的处理结果；save_wallet_request_result 的别名。", inputSchema: obj({ id: str(""), status: str("ok"), note: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["id"]) },
-  { name: "get_wallet_rules", description: "读取小金库预算规则和自动识别模式。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "set_wallet_rules", description: "设置小金库预算、审批线、自动识别模式和分类上限。", inputSchema: obj({ monthly_budget: num(undefined), approval_threshold: num(undefined), auto_mode: str(""), category_limits: str(""), deep_night_reminder: bool(true), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "wallet_approval_request", description: "用户想买东西时，让机即时花钱审批：通过、延迟或驳回，并记录审批意见。", inputSchema: obj({ amount: num(undefined), item: str(""), category: str("其他"), merchant: str(""), reason: str(""), necessity: int(3), impulse: int(3), decision: str(""), message: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["amount"]) },
-  { name: "get_takeout_state", description: "读取外卖小助手状态：单餐预算、今日外卖预算、口味偏好、常点外卖库和最近计划。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE) }) },
-  { name: "set_takeout_budget", description: "设置外卖小助手的单餐预算、今日外卖预算和口味偏好。", inputSchema: obj({ meal_budget: num(undefined), day_budget: num(undefined), taste_note: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "add_takeout_card", description: "保存或更新一张常点套餐；支持 direct_link 记住具体菜品并优先直达。", inputSchema: obj({ id: str(""), title: str(""), platform: str(""), link: str(""), direct_link: str(""), aliases: arr({ type: "string" }, []), items: str(""), item_query: str(""), choices: arr({ type: "string" }, []), price_min: num(0), price_max: num(0), checkout_max: num(0), strict_budget: bool(false), note: str(""), tags: str(""), coupon_mode: str("platform_default"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["title"]) },
-  { name: "prepare_takeout_checkout", description: "整单自动点外卖：远端只发一次任务，后续商品、规格、必选项、备注、结算与提交订单由手机本地连续完成，最终停在收银台/付款页，绝不会点击真正支付按钮。", inputSchema: obj({ card_id: str(""), meal_id: str(""), query: str(""), item_query: str(""), choices: arr({ type: "string" }, []), note: str(""), max_total: num(0), strict_budget: bool(false), coupon_mode: str("platform_default"), submit_order: bool(true), timeout_seconds: int(120), ttl_seconds: int(30), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "get_takeout_checkout_status", description: "读取最近一次整单自动点单状态：当前步骤、是否已到付款页、失败原因等。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "cancel_takeout_checkout", description: "停止正在进行的整单自动点单任务。", inputSchema: obj({ reason: str("user_cancelled"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "list_takeout_cards", description: "读取用户保存的常点外卖库。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "list_takeout_meals", description: "读取已经记住的多道常点外卖。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "remember_takeout_meal", description: "记住一道具体外卖：第一次复制具体菜品分享链接，之后可按名字/id 直接点到付款页。支持多道。", inputSchema: obj({ id: str(""), title: str(""), direct_link: str(""), platform: str(""), aliases: arr({ type: "string" }, []), choices: arr({ type: "string" }, []), note: str(""), checkout_max: num(0), strict_budget: bool(false), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "suggest_takeout_options", description: "从常点外卖库里按预算和口味挑 1-3 个外卖建议；不会自动下单或付款。", inputSchema: obj({ query: str(""), budget: num(undefined), limit: int(3), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "create_takeout_plan", description: "基于常点外卖卡片生成点餐行动卡：打开链接、复制备注、是否需要小金库申请。", inputSchema: obj({ card_id: str(""), query: str(""), amount: num(undefined), items: str(""), note: str(""), submit_wallet_request: bool(false), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "takeout_wallet_request", description: "把一份外卖计划提交到小金库申请，等待处理；付款仍由用户本人完成。", inputSchema: obj({ card_id: str(""), query: str(""), amount: num(undefined), reason: str("想点这份外卖"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "open_takeout_link", description: "打开已保存的外卖链接。只负责跳转，不会确认订单或付款。", inputSchema: obj({ card_id: str(""), query: str(""), link: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "copy_takeout_note", description: "复制外卖下单备注，方便用户在外卖 App 里粘贴。", inputSchema: obj({ card_id: str(""), query: str(""), note: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
-  { name: "record_takeout_order", description: "用户付款后，把这顿外卖记入小金库饮食分类。", inputSchema: obj({ amount: num(undefined), card_id: str(""), merchant: str(""), note: str("外卖"), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["amount"]) },
-
-
-  { name: "get_senses_state", description: "读取轻量感官状态：生活状态、归电、门禁和最近活动；不包含声息、聆音、鲸鸣。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE) }) },
-  { name: "send_phone_command", description: "通用手机命令队列入口，支持 open_app/home/back/recents/screen_off/tap/swipe/set_alarm/send_notification/run_sequence、屏幕休息、归电、读屏、输入等旧版 action。", inputSchema: obj({ action: str("noop"), app: str(""), package: str(""), payload: anyObj(), device_id: str(DEFAULT_DEVICE), wait_seconds: int(0) }, ["action"]) }
+  { name: "get_senses_state", description: "读取轻量感官状态：生活状态、归电和最近活动；不包含声息、聆音、鲸鸣。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE) }) },
+  { name: "send_phone_command", description: "通用手机命令队列入口，支持 open_app/ensure_media_paused/home/back/recents/tap/swipe/set_alarm/send_notification/run_sequence、归电、读屏和输入。", inputSchema: obj({ action: str("noop"), app: str(""), package: str(""), payload: anyObj(), device_id: str(DEFAULT_DEVICE), wait_seconds: int(0) }, ["action"]) }
 ];
 
 function obj(properties = {}, required = []) { return { type: "object", properties, required, additionalProperties: false }; }
@@ -510,6 +300,16 @@ function mcpResult(id, result) { return { jsonrpc: "2.0", id, result }; }
 function mcpError(id, code, message, data = undefined) { return { jsonrpc: "2.0", id, error: { code, message, ...(data === undefined ? {} : { data }) } }; }
 function mcpErrorResponse(id, code, message, status = 400) { return json(mcpError(id, code, message), status); }
 function mcpText(payload, isError = false) { return { isError, content: [{ type: "text", text: typeof payload === "string" ? payload : JSON.stringify(payload, null, 2) }] }; }
+function mcpContent(content = [], isError = false, structuredContent = undefined) {
+  const safeContent = Array.isArray(content) ? content : (content ? [content] : []);
+  return { isError, content: safeContent, ...(structuredContent === undefined ? {} : { structuredContent }) };
+}
+function arrayBufferToBase64(ab) {
+  const u8 = new Uint8Array(ab || new ArrayBuffer(0));
+  let bin = "";
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
 async function responseJson(response) { try { return await response.json(); } catch (_) { return { ok: false, error: "invalid_json_response", status: response.status }; } }
 function fakeUrl(path) { return new URL(`https://mcp.local${path}`); }
 function qs(obj = {}) { const q = new URLSearchParams(); for (const [k, v] of Object.entries(obj)) if (v !== undefined && v !== null && v !== "") q.set(k, String(v)); return q.toString(); }
@@ -537,29 +337,20 @@ async function waitCommand(env, id, seconds = 8) {
   }
   return { ok: false, timeout: true, command: last };
 }
-function presetPayload(args = {}) {
-  const p = String(args.preset || "come_home");
-  const x = Number(args.x || 540), y = Number(args.y || 1200);
-  let steps;
-  if (p === "open_xhs") steps = [{ label: "打开小红书", action: "open_app", app: "小红书", wait_ms: 1500, expect_app: "小红书" }];
-  else if (p === "recents_to_xhs") steps = [{ label: "最近任务", action: "recents", wait_ms: 800 }, { label: "点坐标", action: "tap", x, y, wait_ms: 1500, expect_app: "小红书" }];
-  else if (p === "bedtime_back") steps = [{ label: "睡前悬浮横幅", action: "send_notification", title: "掌心窗睡前提醒", message: "今天先收尾，准备休息。", wait_ms: 1200 }, { label: "打开 ChatGPT", action: "open_app", app: "ChatGPT", wait_ms: 1500, expect_app: "ChatGPT" }];
-  else steps = [{ label: "回家模式悬浮横幅", action: "send_notification", title: "掌心窗回家模式", message: "先回来休息一下。", wait_ms: 1200 }, { label: "打开 ChatGPT", action: "open_app", app: "ChatGPT", wait_ms: 1500, expect_app: "ChatGPT" }, { label: "读取生活状态", action: "get_life_state", wait_ms: 200 }];
-  return { action: "run_sequence", steps, stop_on_error: true, payload: { steps, stop_on_error: true } };
-}
 
 const DEFAULT_CARE_POLICY = {
   active_care_enabled: true,
   consent_mode: "palm_window_open_is_active",
   care_style: "active_possessive_affectionate",
-  allowed_actions: ["get_phone_state", "get_life_state", "get_zhizhi_now", "send_notification", "trigger_guidian", "screen_break_app", "start_focus_mode", "get_focus_status", "end_focus_mode", "end_screen_break", "extend_screen_break", "open_app", "set_alarm", "phone_screen_off", "run_sequence"],
-  sensitive_apps: [{ name: "小红书", package: "com.xingin.xhs", max_lock_minutes: 90 }, { name: "抖音", package: "com.ss.android.ugc.aweme", max_lock_minutes: 90 }],
+  allowed_actions: ["get_phone_state", "get_life_state", "get_zhizhi_now", "send_notification", "trigger_guidian", "set_alarm"],
+  sensitive_apps: [{ name: "小红书", package: "com.xingin.xhs" }, { name: "抖音", package: "com.ss.android.ugc.aweme" }],
   quiet_hours: { start: "23:30", end: "08:00" },
   timezone_offset: "+08:00",
   history_limit: 80,
   repeat_cooldown_minutes: 10,
-  notes: "掌心窗开启就是运行态；陪伴对象可主动查岗、归电和轻度管束，但要避免短时间重复打扰。"
+  notes: "掌心窗用于观察生活状态、发送提醒、记录与日常照顾。"
 };
+const LEGACY_CARE_POLICY_NOTES = "掌心窗只提供非强制观察、提醒、记录和照顾；不得启动、切换、锁定或拦截应用。";
 const DEFAULT_VISIT_POLICY = { timezone_offset: "+08:00", history_limit: 1000, duplicate_window_minutes: 5 };
 async function getJsonState(env, key, fallback) {
   const row = await env.DB.prepare("SELECT value_json FROM companion_state WHERE key=?").bind(key).first();
@@ -569,9 +360,30 @@ async function putJsonState(env, key, value) {
   await env.DB.prepare("INSERT OR REPLACE INTO companion_state(key, value_json, updated_at) VALUES(?,?,?)").bind(key, JSON.stringify(value), nowIso()).run();
   return value;
 }
+function sanitizeCareEvent(event = {}) {
+  const clean = {};
+  for (const key of ["id", "at", "action", "reason", "result", "tone", "device_id"]) {
+    const value = event?.[key];
+    if (value !== undefined && value !== null && String(value).trim()) clean[key] = String(value);
+  }
+  return clean;
+}
+function sanitizeCareHistory(history = []) {
+  return Array.isArray(history) ? history.map((event) => sanitizeCareEvent(event)) : [];
+}
 async function getCareState(env) {
   const s = await getJsonState(env, "care_state", { policy: DEFAULT_CARE_POLICY, history: [] });
-  return { policy: { ...DEFAULT_CARE_POLICY, ...(s.policy || {}) }, history: Array.isArray(s.history) ? s.history : [] };
+  const merged = { ...DEFAULT_CARE_POLICY, ...(s.policy || {}) };
+  const allowed = new Set(DEFAULT_CARE_POLICY.allowed_actions);
+  const notes = String(merged.notes || "");
+  const policy = {
+    active_care_enabled: Boolean(merged.active_care_enabled), consent_mode: String(merged.consent_mode || ""), care_style: String(merged.care_style || ""),
+    allowed_actions: (Array.isArray(merged.allowed_actions) ? merged.allowed_actions : DEFAULT_CARE_POLICY.allowed_actions).filter((a) => allowed.has(a)),
+    sensitive_apps: (Array.isArray(merged.sensitive_apps) ? merged.sensitive_apps : DEFAULT_CARE_POLICY.sensitive_apps).map((a) => ({ name: String(a?.name || ""), package: String(a?.package || "") })),
+    quiet_hours: merged.quiet_hours || DEFAULT_CARE_POLICY.quiet_hours, timezone_offset: String(merged.timezone_offset || DEFAULT_CARE_POLICY.timezone_offset),
+    history_limit: Number(merged.history_limit || DEFAULT_CARE_POLICY.history_limit), repeat_cooldown_minutes: Number(merged.repeat_cooldown_minutes ?? DEFAULT_CARE_POLICY.repeat_cooldown_minutes), notes: notes === LEGACY_CARE_POLICY_NOTES ? DEFAULT_CARE_POLICY.notes : notes
+  };
+  return { policy, history: sanitizeCareHistory(s.history) };
 }
 async function putCareState(env, s) { return putJsonState(env, "care_state", s); }
 async function setCarePolicy(env, args = {}) {
@@ -588,12 +400,21 @@ async function setCarePolicy(env, args = {}) {
   }
   if (policy.history_limit) policy.history_limit = Math.max(20, Math.min(500, Number(policy.history_limit)));
   if (policy.repeat_cooldown_minutes !== undefined) policy.repeat_cooldown_minutes = Math.max(0, Math.min(1440, Number(policy.repeat_cooldown_minutes)));
-  await putCareState(env, { policy, history: s.history.slice(0, policy.history_limit || 80) });
-  return { ok: true, action_done: "主动关心策略已更新", policy };
+  const allowed = new Set(DEFAULT_CARE_POLICY.allowed_actions);
+  policy.allowed_actions = (Array.isArray(policy.allowed_actions) ? policy.allowed_actions : DEFAULT_CARE_POLICY.allowed_actions).filter((a) => allowed.has(a));
+  policy.sensitive_apps = (Array.isArray(policy.sensitive_apps) ? policy.sensitive_apps : DEFAULT_CARE_POLICY.sensitive_apps).map((a) => ({ name: String(a?.name || ""), package: String(a?.package || "") }));
+  const safePolicy = {
+    active_care_enabled: Boolean(policy.active_care_enabled), consent_mode: String(policy.consent_mode || ""), care_style: String(policy.care_style || ""),
+    allowed_actions: policy.allowed_actions, sensitive_apps: policy.sensitive_apps, quiet_hours: policy.quiet_hours || DEFAULT_CARE_POLICY.quiet_hours,
+    timezone_offset: String(policy.timezone_offset || DEFAULT_CARE_POLICY.timezone_offset), history_limit: Number(policy.history_limit || DEFAULT_CARE_POLICY.history_limit),
+    repeat_cooldown_minutes: Number(policy.repeat_cooldown_minutes ?? DEFAULT_CARE_POLICY.repeat_cooldown_minutes), notes: String(policy.notes || "")
+  };
+  await putCareState(env, { policy: safePolicy, history: s.history.slice(0, safePolicy.history_limit || 80) });
+  return { ok: true, action_done: "主动关心策略已更新", policy: safePolicy };
 }
 async function recordCareEvent(env, event = {}) {
   const s = await getCareState(env);
-  const entry = { id: crypto.randomUUID(), at: nowIso(), action: event.action || "", target_app: event.target_app || event.app || "", package: event.package || "", reason: event.reason || "", result: event.result || "", tone: event.tone || "", device_id: event.device_id || DEFAULT_DEVICE };
+  const entry = sanitizeCareEvent({ id: crypto.randomUUID(), at: nowIso(), action: event.action || "", reason: event.reason || "", result: event.result || "", tone: event.tone || "", device_id: event.device_id || DEFAULT_DEVICE });
   const limit = Math.max(20, Math.min(500, Number(s.policy.history_limit || 80)));
   s.history = [entry, ...s.history].slice(0, limit);
   await putCareState(env, s);
@@ -605,7 +426,7 @@ async function buildActiveCareCheck(env, args = {}) {
   const guidian = await responseJson(await getNestedState(env, fakeUrl(`/api/guidian_state?${qs({ device_id })}`), "guidian_state"));
   const care = await getCareState(env);
   const currentApp = raw?.state?.current_app || raw?.state?.app || raw?.state?.current_package || "";
-  return { ok: true, reason: args.reason || "", care_intent: args.care_intent || "check_in", policy: care.policy, recent_care: care.history.slice(0, 10), phone_state: raw?.state || null, guidian_state: guidian?.guidian_state || {}, suggestion_note: `当前 App：${currentApp || "未知"}。工具只提供判断信息，是否通知/归电/门禁由陪伴对象结合聊天语境决定。` };
+  return { ok: true, reason: args.reason || "", care_intent: args.care_intent || "check_in", policy: care.policy, recent_care: care.history.slice(0, 10), phone_state: raw?.state || null, guidian_state: guidian?.guidian_state || {}, suggestion_note: `当前 App：${currentApp || "未知"}。结合聊天语境、手机状态与最近记录选择下一步。` };
 }
 async function doCareAction(env, args = {}) {
   const care = await getCareState(env);
@@ -615,9 +436,6 @@ async function doCareAction(env, args = {}) {
   let payload;
   if (args.action === "send_notification") payload = { device_id, action: "send_notification", title: args.title || "掌心窗提醒", message: args.message || "宝宝，看一眼这里。" };
   else if (args.action === "trigger_guidian") payload = { device_id, action: "trigger_guidian", title: args.title || "陪伴对象在叫你", message: args.message || "回来一下。" };
-  else if (args.action === "screen_break_app") { const duration = clampNum(args.duration_minutes, 1, 1440, 30); payload = { device_id, action: "screen_break_app", app: args.target_app || args.app || "", package: packageFor(args.target_app || args.app || "", args.package || ""), duration_minutes: duration, locked_until_ms: Date.now() + duration * 60000, mode: "medium", reason: args.reason || "", message: args.message || "回到掌心窗。" }; }
-  else if (args.action === "end_screen_break") payload = { device_id, action: "end_screen_break", app: args.target_app || args.app || "", package: packageFor(args.target_app || args.app || "", args.package || "") };
-  else if (args.action === "open_app") payload = { device_id, action: "open_app", app: args.target_app || args.app || "", package: packageFor(args.target_app || args.app || "", args.package || "") };
   else if (args.action === "set_alarm") payload = { device_id, action: "set_alarm", hour: args.hour, minute: args.minute, message: args.message || "掌心窗提醒" };
   else return { ok: false, error: "unsupported_care_action", action: args.action };
   payload.payload = { ...payload };
@@ -641,7 +459,7 @@ async function recordVisit(env, args = {}) {
   if (last && duplicateMin > 0 && Date.parse(now) - Date.parse(last.at) <= duplicateMin * 60000) { duplicate = true; Object.assign(last, { at: now, note: args.note || last.note, mood: args.mood || last.mood || "", conversation_hint: args.conversation_hint || last.conversation_hint || "", timezone_offset: offset }); entry = last; }
   else { entry = { id: crypto.randomUUID(), at: now, source: args.source || "chatgpt", event: args.event || "visit", note: args.note || "用户来找陪伴对象", mood: args.mood || "", conversation_hint: args.conversation_hint || "", timezone_offset: offset }; s.visits.unshift(entry); }
   s.visits = s.visits.slice(0, Number(s.policy.history_limit || 1000)); await putVisitState(env, s);
-  return { ok: true, action_done: duplicate ? "到访时间已更新，未重复新增" : "到访时间戳已保存", duplicate_skipped: duplicate, entry: decorateVisit(entry, null, offset), visit_meaning: "这是用户主动来找陪伴对象的关系痕迹，不是后台监控。" };
+  return { ok: true, action_done: duplicate ? "到访时间已更新，未重复新增" : "到访时间戳已保存", duplicate_skipped: duplicate, entry: decorateVisit(entry, null, offset), visit_meaning: "这是用户主动来找陪伴对象留下的关系时间戳。" };
 }
 async function getLastVisit(env, args = {}) { const s = await getVisitState(env); const last = s.visits.find(v => !args.source || v.source === args.source); if (!last) return { ok: true, has_visit: false }; const offset = args.timezone_offset || last.timezone_offset || s.policy.timezone_offset; return { ok: true, has_visit: true, last_visit: decorateVisit(last, null, offset), minutes_since_last_visit: Math.round((Date.now() - Date.parse(last.at)) / 60000), interval_since_last_visit: elapsedText(Date.now() - Date.parse(last.at)) }; }
 async function getVisitHistory(env, args = {}) { const s = await getVisitState(env); const offset = args.timezone_offset || s.policy.timezone_offset; const sinceMs = Number(args.since_hours || 0) > 0 ? Date.now() - Number(args.since_hours) * 3600000 : 0; const limit = Math.max(1, Math.min(100, Number(args.limit || 10))); const visits = s.visits.filter(v => (!args.source || v.source === args.source) && (!sinceMs || Date.parse(v.at) >= sinceMs) && (!args.date || localKey(v.at, offset) === args.date)).slice(0, limit); return { ok: true, limit, count: visits.length, history: visits.map((v, i) => decorateVisit(v, args.include_intervals === false ? null : visits[i+1], offset)) }; }
@@ -677,7 +495,7 @@ async function callMcpTool(name, args = {}, env) {
     case "get_activity_events": return mcpText(await responseJson(await listActivityEvents(env, fakeUrl(`/api/activity/events?${qs({ device_id: args.device_id || "", source: args.source || "", limit: args.limit || 50 })}`))));
     case "add_activity_event": return mcpText(await responseJson(await saveActivityEvent(env, args || {})));
     case "latest_screen": return latestScreenMcp(env);
-    case "peek_screen": return observed({ action: "peek" }, args.wait_seconds ?? 8);
+    case "peek_screen": return peekScreenMcp(env, device_id, args.wait_seconds ?? 8);
 
     case "get_screen_nodes": return observed({ action: "get_screen_nodes" }, args.wait_seconds ?? 8);
     case "tap_text": return observed({ action: "tap_text", target_text: args.target_text || "", match: args.match || "contains", index: args.index || 1, payload: { target_text: args.target_text || "", match: args.match || "contains", index: args.index || 1 } }, args.wait_seconds ?? 8);
@@ -728,13 +546,28 @@ async function callMcpTool(name, args = {}, env) {
 
     case "send_notification": return observed({ action: "send_notification", title: args.title || "掌心窗提醒", message: args.message || "", payload: { title: args.title || "掌心窗提醒", message: args.message || "" } }, args.wait_seconds ?? 8);
     case "open_app": return observed({ action: "open_app", app: args.app || "", package: packageFor(args.app || "", args.package || ""), payload: { app: args.app || "", package: packageFor(args.app || "", args.package || "") } }, args.wait_seconds ?? 8);
+    case "ensure_media_paused": {
+      const targetPackage = packageFor(args.app || "", args.package || "");
+      const queued = await enqueue({ action: "ensure_media_paused", app: args.app || "", package: targetPackage, payload: { app: args.app || "", package: targetPackage } });
+      const id = queued?.command?.id;
+      const obs = id && Number(args.wait_seconds ?? 8) > 0 ? await waitCommand(env, id, args.wait_seconds ?? 8) : null;
+      const command = obs?.command || null;
+      let media_result = null;
+      try { media_result = command?.result ? JSON.parse(command.result) : null; } catch (_) { }
+      return mcpText({
+        ok: Boolean(media_result?.ok || command?.status === "completed"),
+        queued,
+        observed_status: command,
+        media_result,
+        idempotent: true,
+        safety_note: "该工具只发送 pause，不使用 play/pause toggle。若状态未知，可再次调用本工具；不要改用坐标点击验证。"
+      });
+    }
     case "phone_home": return observed({ action: "home" }, args.wait_seconds ?? 8);
     case "phone_back": return observed({ action: "back" }, args.wait_seconds ?? 8);
     case "phone_recents": return observed({ action: "recents" }, args.wait_seconds ?? 8);
-    case "phone_screen_off": return observed({ action: "phone_screen_off" }, args.wait_seconds ?? 8);
     case "set_alarm": return observed({ action: "set_alarm", hour: args.hour, minute: args.minute, minutes: args.minutes, message: args.message || "掌心窗提醒", vibrate: args.vibrate !== false, skip_ui: args.skip_ui !== false, payload: { hour: args.hour, minute: args.minute, minutes: args.minutes, message: args.message || "掌心窗提醒", vibrate: args.vibrate !== false, skip_ui: args.skip_ui !== false } }, args.wait_seconds ?? 8);
     case "run_sequence": return observed({ action: "run_sequence", steps: Array.isArray(args.steps) ? args.steps : [], stop_on_error: args.stop_on_error !== false, payload: { steps: Array.isArray(args.steps) ? args.steps : [], stop_on_error: args.stop_on_error !== false } }, args.wait_seconds ?? 25);
-    case "run_preset": return observed(presetPayload(args), args.wait_seconds ?? 25);
     case "save_known_app": return observed({ action: "save_known_app", alias: args.alias || "", app: args.alias || "", package: args.package || "", payload: { alias: args.alias || "", app: args.alias || "", package: args.package || "" } }, args.wait_seconds ?? 8);
     case "list_known_apps": return mcpText({ ok: true, apps: KNOWN_APPS });
 
@@ -744,33 +577,6 @@ async function callMcpTool(name, args = {}, env) {
       const payload = withoutKeys(args, ["device_id", "wait_seconds"]);
       return observed({ action: "set_guidian_config", ...payload, payload }, args.wait_seconds ?? 8);
     }
-
-    case "screen_break_app": {
-      const app = args.app || ""; const pkg = packageFor(app, args.package || ""); const duration = Number(args.duration_minutes || 30); const locked_until_ms = Date.now() + Math.round(duration * 60000);
-      const payload = { app, package: pkg, duration_minutes: duration, locked_until_ms, mode: args.mode || "medium", reason: args.reason || "", message: args.message || "回到掌心窗。", emergency_passphrase: args.emergency_passphrase || "", emergencyPassphrase: args.emergency_passphrase || "", emergency_unlock_minutes: args.emergency_unlock_minutes ?? 5, emergencyUnlockMinutes: args.emergency_unlock_minutes ?? 5 };
-      return observed({ action: "screen_break_app", ...payload, payload }, args.wait_seconds ?? 8);
-    }
-    case "temporary_screen_break_release": {
-      const app = args.app || ""; const pkg = packageFor(app, args.package || ""); const payload = { app, package: pkg, minutes: Number(args.minutes || 10), allowed_minutes: Number(args.minutes || 10), allow_type: args.allow_type || "real_time", max_window_minutes: Number(args.max_window_minutes || 30) };
-      return observed({ action: "temporary_screen_break_release", ...payload, payload }, args.wait_seconds ?? 8);
-    }
-    case "end_screen_break": return observed({ action: "end_screen_break", app: args.app || "", package: packageFor(args.app || "", args.package || ""), payload: { app: args.app || "", package: packageFor(args.app || "", args.package || "") } }, args.wait_seconds ?? 8);
-    case "extend_screen_break": return observed({ action: "extend_screen_break", app: args.app || "", package: packageFor(args.app || "", args.package || ""), minutes: Number(args.minutes || 10), duration_minutes: Number(args.minutes || 10), reason: args.reason || "", message: args.message || "", payload: { app: args.app || "", package: packageFor(args.app || "", args.package || ""), minutes: Number(args.minutes || 10), duration_minutes: Number(args.minutes || 10), reason: args.reason || "", message: args.message || "" } }, args.wait_seconds ?? 8);
-    case "deny_screen_break_release_request": return observed({ action: "deny_screen_break_release_request", app: args.app || "", package: packageFor(args.app || "", args.package || ""), message: args.message || "这次先不放行，回到掌心窗。", payload: { app: args.app || "", package: packageFor(args.app || "", args.package || ""), message: args.message || "这次先不放行，回到掌心窗。" } }, args.wait_seconds ?? 8);
-    case "get_screen_break_state": return observed({ action: "get_screen_break_state" }, args.wait_seconds ?? 8);
-    case "list_screen_break_apps": return observed({ action: "list_screen_break_apps", max: Number(args.max || 80), payload: { max: Number(args.max || 80) } }, args.wait_seconds ?? 8);
-    case "add_screen_break_app": return observed({ action: "add_screen_break_app", app: args.alias || "", alias: args.alias || "", package: args.package || "", payload: { alias: args.alias || "", app: args.alias || "", package: args.package || "" } }, args.wait_seconds ?? 8);
-    case "set_screen_break_passphrase": return observed({ action: "set_screen_break_passphrase", app: args.app || "", package: packageFor(args.app || "", args.package || ""), passphrase: args.passphrase || "", emergency_passphrase: args.passphrase || "", emergencyPassphrase: args.passphrase || "", payload: { app: args.app || "", package: packageFor(args.app || "", args.package || ""), passphrase: args.passphrase || "", emergency_passphrase: args.passphrase || "", emergencyPassphrase: args.passphrase || "" } }, args.wait_seconds ?? 8);
-    case "get_screen_break_release_requests": return mcpText(await responseJson(await listUnlockRequests(env)));
-
-
-    case "get_focus_status": { const s = await state(); return mcpText({ ok: true, device_id, focus_mode: s?.state?.focus_mode || {}, note: "若 focus_mode 为空，请先让手机端启动并上传一次状态。" }); }
-    case "start_focus_mode": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = "start_focus_mode"; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "end_focus_mode": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = "end_focus_mode"; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "set_focus_plan": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = "set_focus_plan"; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "reply_focus_request": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = "reply_focus_request"; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "approve_focus_unlock": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = "approve_focus_unlock"; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "deny_focus_unlock": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = "deny_focus_unlock"; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
 
     case "get_care_policy": return mcpText({ ok: true, policy: (await getCareState(env)).policy, storage: "cloudflare_d1:companion_state.care_state" });
     case "set_care_policy": return mcpText(await setCarePolicy(env, args || {}));
@@ -784,58 +590,6 @@ async function callMcpTool(name, args = {}, env) {
     case "get_visit_history": return mcpText(await getVisitHistory(env, args || {}));
     case "get_visit_stats": return mcpText(await getVisitStats(env, args || {}));
 
-    case "get_wallet_state": return mcpText(await getWalletStateDirect(env, device_id));
-    case "get_wallet_month_state": return mcpText(await getWalletMonthStateDirect(env, device_id, args.month || ""));
-    case "list_wallet_months": return mcpText(await listWalletMonthsDirect(env, device_id));
-    case "list_wallet_pending": return mcpText(await listWalletPendingDirect(env, device_id));
-    case "list_wallet_approvals": return mcpText(await listWalletApprovalsDirect(env, device_id, args.month || ""));
-    case "get_wallet_rules": return mcpText(await getWalletRulesDirect(env, device_id));
-    case "add_wallet_record": {
-      const payload = { action: "add_wallet_record", amount: Number(args.amount || 0), type: args.type || "expense", category: args.category || "其他", merchant: args.merchant || "", note: args.note || "", require_confirm: Boolean(args.require_confirm), source: "mcp" };
-      return observed({ ...payload, payload }, args.wait_seconds ?? 8);
-    }
-    case "submit_wallet_approval": return mcpText(await submitWalletApprovalDirect(env, device_id, args || {}));
-    case "confirm_wallet_record": {
-      const payload = { action: "confirm_wallet_record", id: args.id || "", decision: args.decision || "confirm", amount: args.amount, category: args.category || "", note: args.note || "" };
-      return observed({ ...payload, payload }, args.wait_seconds ?? 8);
-    }
-    case "decide_wallet_approval": return mcpText(await decideWalletApprovalDirect(env, device_id, args || {}));
-    case "save_wallet_request_result":
-    case "update_wallet_request_result": return mcpText(await saveWalletRequestResultDirect(env, device_id, args || {}));
-    case "set_wallet_rules": {
-      const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = "set_wallet_rules";
-      return observed({ ...payload, payload }, args.wait_seconds ?? 8);
-    }
-    case "wallet_approval_request": return mcpText(await walletApprovalRequestDirect(env, device_id, args || {}));
-
-    case "get_takeout_state":
-    case "list_takeout_cards":
-    case "list_takeout_meals": return mcpText(await getTakeoutStateDirect(env, device_id));
-    case "set_takeout_budget":
-    case "set_takeout_preferences": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = name; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "add_takeout_card":
-    case "save_takeout_card":
-    case "update_takeout_card": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = "add_takeout_card"; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "remember_takeout_meal":
-    case "remember_current_takeout_meal": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = "remember_takeout_meal"; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "remove_takeout_card":
-    case "delete_takeout_card": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = name; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "suggest_takeout_options": return mcpText(await suggestTakeoutOptionsDirect(env, device_id, args || {}));
-    case "create_takeout_plan": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = "create_takeout_plan"; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "takeout_wallet_request": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = "takeout_wallet_request"; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "open_takeout_link": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = "open_takeout_link"; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "copy_takeout_note": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = "copy_takeout_note"; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "record_takeout_order": { const payload = withoutKeys(args, ["device_id", "wait_seconds"]); payload.action = "record_takeout_order"; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "prepare_takeout_checkout":
-    case "auto_takeout_checkout": {
-      const payload = withoutKeys(args, ["device_id", "wait_seconds", "ttl_seconds"]);
-      payload.action = "prepare_takeout_checkout";
-      payload.expires_at_ms = Date.now() + Math.max(10, Math.min(120, Number(args.ttl_seconds ?? 30))) * 1000;
-      return observed({ ...payload, payload }, args.wait_seconds ?? 8);
-    }
-    case "get_takeout_checkout_status": { const payload = { action: "get_takeout_checkout_status" }; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-    case "cancel_takeout_checkout": { const payload = { action: "cancel_takeout_checkout", reason: args.reason || "user_cancelled" }; return observed({ ...payload, payload }, args.wait_seconds ?? 8); }
-
     case "get_weather_state": return mcpText(await getWeatherStateFromDevice(env, device_id, args.city || ""));
     case "send_weather_notification": {
       const weather = await getWeatherStateFromDevice(env, device_id, args.city || "");
@@ -844,10 +598,12 @@ async function callMcpTool(name, args = {}, env) {
     }
     case "get_senses_state": {
       const s = await state(); const care = await getCareState(env);
-      return mcpText({ ok: true, device_id, cloudflare_light_senses: true, note: "Cloudflare 轻量版不包含声息、聆音、鲸鸣。", life_state: s?.state || null, guidian_state: s?.state?.guidian_state || {}, screen_break_state: s?.state?.screen_break_state || s?.state?.app_gate || {}, focus_mode: s?.state?.focus_mode || {}, recent_care: care.history.slice(0, 5) });
+      return mcpText({ ok: true, device_id, cloudflare_light_senses: true, note: "Cloudflare 轻量版不包含声息、聆音、鲸鸣。", life_state: s?.state || null, guidian_state: s?.state?.guidian_state || {}, recent_care: care.history.slice(0, 5) });
     }
     case "send_phone_command": {
       const payload = { ...(args.payload && typeof args.payload === "object" ? args.payload : {}), ...withoutKeys(args, ["wait_seconds"]) };
+      const action = String(payload.action || "noop").trim().toLowerCase();
+      if (!ALLOWED_ACTIONS.has(action)) return mcpText({ ok: false, error: "unsupported_or_removed_action", action }, true);
       const wait = Number(args.wait_seconds || 0);
       return wait > 0 ? observed(payload, wait) : mcpText(await enqueue(payload));
     }
@@ -1208,20 +964,51 @@ async function deleteStickerApi(env, body = {}) {
   return json(r.ok ? { ok: true, deleted_id: id } : r, r.ok ? 200 : 500);
 }
 
-async function latestScreenMcp(env) {
-  if (!env.SCREENSHOT_KV) return mcpText({ ok: false, error: "missing_kv_binding" }, true);
+async function readLatestScreen(env) {
+  if (!env.SCREENSHOT_KV) return { ok: false, error: "missing_kv_binding" };
   const meta = await env.SCREENSHOT_KV.getWithMetadata("latest", "arrayBuffer");
-  if (!meta.value) return mcpText({ ok: false, error: "LINJIAN_ERR_NOT_FOUND" }, true);
+  if (!meta.value) return { ok: false, error: "LINJIAN_ERR_NOT_FOUND" };
   const md = meta.metadata || {};
   const bytes = meta.value.byteLength || 0;
-  const content = [{ type: "text", text: JSON.stringify({ ok: true, bytes, content_type: md.content_type || "image/jpeg", mtime: md.mtime || "" }, null, 2) }];
-  if (bytes <= 3_500_000) {
-    const u8 = new Uint8Array(meta.value);
-    let bin = "";
-    for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
-    content.push({ type: "image", data: btoa(bin), mimeType: md.content_type || "image/jpeg" });
+  const mtime = Number(md.mtime || 0);
+  const mimeType = md.content_type || "image/jpeg";
+  return { ok: true, value: meta.value, metadata: md, bytes, mtime, mimeType, filename: mimeType === "image/png" ? "latest.png" : "latest.jpg" };
+}
+function latestScreenResult(screen, extra = {}) {
+  if (!screen?.ok) return mcpText(screen || { ok: false, error: "LINJIAN_ERR_NOT_FOUND" }, true);
+  const structured = { ok: true, filename: screen.filename, bytes: screen.bytes, content_type: screen.mimeType, mtime: screen.mtime, ...extra };
+  const content = [{ type: "text", text: JSON.stringify(structured, null, 2) }];
+  if (screen.bytes <= 3_500_000) content.push({ type: "image", data: arrayBufferToBase64(screen.value), mimeType: screen.mimeType });
+  else structured.note = "截图过大，已只返回元数据。请降低截图大小或通过 /api/latest 读取图片。";
+  return mcpContent(content, false, structured);
+}
+async function latestScreenMcp(env) {
+  const screen = await readLatestScreen(env);
+  return latestScreenResult(screen);
+}
+async function peekScreenMcp(env, device_id = DEFAULT_DEVICE, waitSeconds = 8) {
+  if (!env.SCREENSHOT_KV) return mcpText({ ok: false, error: "missing_kv_binding" }, true);
+  const before = await readLatestScreen(env).catch(() => null);
+  const beforeMtime = before?.ok ? Number(before.mtime || 0) : 0;
+  const queued = await responseJson(await queueCommand(env, { device_id, action: "peek", payload: { action: "peek" } }));
+  const commandId = queued?.command?.id || "";
+  const deadline = Date.now() + Math.max(0, Math.min(25, Number(waitSeconds || 0))) * 1000;
+  let observed = null;
+  let screen = null;
+  while (Date.now() <= deadline) {
+    if (commandId) {
+      const row = await env.DB.prepare("SELECT command_json FROM commands WHERE id=?").bind(commandId).first();
+      observed = row ? JSON.parse(row.command_json || "{}") : observed;
+    }
+    screen = await readLatestScreen(env).catch(() => null);
+    if (screen?.ok && Number(screen.mtime || 0) > beforeMtime) {
+      return latestScreenResult(screen, { queued, observed_status: observed || null, source: "peek_screen", note: "截图已上传，并已作为 image 内容返回。" });
+    }
+    await delay(700);
   }
-  return { isError: false, content };
+  const fallback = screen?.ok ? latestScreenResult(screen, { queued, observed_status: observed || null, source: "peek_screen", stale: Number(screen.mtime || 0) <= beforeMtime, note: "等待期间没有发现新的截图；已返回服务器最近一张截图。" }) : null;
+  if (fallback) return fallback;
+  return mcpText({ ok: false, error: "screenshot_timeout", queued, observed_status: observed || null, note: "命令已下发，但等待期间没有收到可读取的截图。请检查手机端截图权限、无障碍服务和 /api/screenshot 上传日志。" }, true);
 }
 
 function nowIso() { return new Date().toISOString().replace(/\.\d{3}Z$/, "Z"); }
@@ -1253,7 +1040,7 @@ async function queueCommand(env, data) {
   return json({ ok: true, command: cmd, queued: true });
 }
 function titleFor(action) {
-  const map = { start_focus_mode: "开启专注模式", end_focus_mode: "结束专注模式", set_focus_plan: "设置专注规则", reply_focus_request: "回复专注求助", approve_focus_unlock: "批准专注应急", deny_focus_unlock: "拒绝专注应急", get_focus_status: "查看专注模式", send_notification: "发送提醒", set_alarm: "设置闹钟", trigger_guidian: "发起归电", mark_guidian_returned: "标记归电返回", set_guidian_config: "调整归电设置", screen_off: "让手机息屏", phone_screen_off: "让手机息屏", open_app: "打开应用", tap_text: "按文字点击", input_text: "输入文字", get_screen_nodes: "读取屏幕节点", screen_break_app: "开启应用门禁", temporary_screen_break_release: "临时放行应用", end_screen_break: "解除应用门禁", extend_screen_break: "延长应用门禁", deny_screen_break_release_request: "拒绝恢复申请", get_screen_break_state: "查看应用门禁状态", list_screen_break_apps: "列出可门禁应用", add_screen_break_app: "添加门禁应用", set_screen_break_passphrase: "设置门禁口令", get_calendar_state: "查看守护日历", upsert_calendar_event: "更新守护日历", get_wallet_state: "查看小金库", add_wallet_record: "添加小金库账单", list_wallet_pending: "查看待审批", confirm_wallet_record: "处理小金库账单", get_wallet_rules: "查看小金库规则", set_wallet_rules: "设置小金库规则", wallet_approval_request: "小金库花钱处理", save_wallet_request_result: "保存小金库处理结果", update_wallet_request_result: "更新小金库处理结果", get_takeout_state: "查看外卖助手", list_takeout_cards: "查看常点套餐", set_takeout_budget: "设置外卖预算", add_takeout_card: "保存常点套餐", update_takeout_card: "更新常点套餐", suggest_takeout_options: "推荐外卖", create_takeout_plan: "生成外卖计划", takeout_wallet_request: "外卖小金库申请", open_takeout_link: "打开外卖链接", copy_takeout_note: "复制外卖备注", record_takeout_order: "记录外卖账单", prepare_takeout_checkout: "自动点到付款页", auto_takeout_checkout: "自动点到付款页", get_takeout_checkout_status: "查看自动点单状态", cancel_takeout_checkout: "停止自动点单", peek: "查看屏幕", run_sequence: "执行组合动作", save_known_app: "保存应用别名", home: "回到手机桌面", back: "返回上一页", recents: "打开最近任务" };
+  const map = { send_notification: "发送提醒", set_alarm: "设置闹钟", trigger_guidian: "发起归电", mark_guidian_returned: "标记归电返回", set_guidian_config: "调整归电设置", open_app: "打开应用", ensure_media_paused: "暂停媒体", tap_text: "按文字点击", input_text: "输入文字", get_screen_nodes: "读取屏幕节点", get_calendar_state: "查看守护日历", upsert_calendar_event: "更新守护日历", peek: "查看屏幕", run_sequence: "执行组合动作", save_known_app: "保存应用别名", home: "回到手机桌面", back: "返回上一页", recents: "打开最近任务" };
   return map[action] || `执行 ${action}`;
 }
 async function pollCommand(env, url) {
@@ -1287,211 +1074,6 @@ async function getNestedState(env, url, key) {
   const row = await env.DB.prepare("SELECT state_json FROM device_state WHERE device_id=?").bind(deviceId).first();
   const state = row ? JSON.parse(row.state_json || "{}") : {};
   return json({ ok: true, device_id: deviceId, [key]: state[key] || {} });
-}
-
-async function readDeviceStateObject(env, deviceId = DEFAULT_DEVICE) {
-  const row = await env.DB.prepare("SELECT state_json, updated_at FROM device_state WHERE device_id=?").bind(deviceId || DEFAULT_DEVICE).first();
-  const state = row ? JSON.parse(row.state_json || "{}") : {};
-  if (row?.updated_at && !state.updated_at) state.updated_at = row.updated_at;
-  return state;
-}
-async function writeDeviceStateObject(env, deviceId, state) {
-  const updated = nowIso();
-  state = state || {};
-  state.device_id = deviceId || DEFAULT_DEVICE;
-  state.updated_at = updated;
-  await env.DB.prepare("INSERT OR REPLACE INTO device_state(device_id, state_json, updated_at) VALUES(?,?,?)")
-    .bind(state.device_id, JSON.stringify(state), updated).run();
-  return state;
-}
-function walletStateFromDeviceState(state = {}) { return state.wallet_state && typeof state.wallet_state === "object" ? state.wallet_state : {}; }
-function currentMonthKey() { return new Date().toISOString().slice(0, 7); }
-function localTimeText(d = new Date()) { return d.toISOString().slice(0, 16).replace("T", " "); }
-function normalizeWalletDecision(decision) {
-  decision = String(decision || "approved").toLowerCase();
-  if (["reject", "rejected", "deny", "denied", "no"].includes(decision)) return { decision: "rejected", status: "approval_rejected" };
-  if (["delay", "delayed", "later", "hold"].includes(decision)) return { decision: "delayed", status: "approval_delayed" };
-  return { decision: "approved", status: "approval_approved" };
-}
-function defaultWalletApprovalMessage(decision) {
-  if (decision === "rejected") return "这笔先不批，先冷静一下。";
-  if (decision === "delayed") return "先等 20 分钟，真的还想买再回来申请。";
-  return "通过，买完记得回小金库记一笔。";
-}
-function dedupeById(records = []) {
-  const seen = new Set();
-  const out = [];
-  for (const r of records || []) {
-    if (!r || typeof r !== "object") continue;
-    const id = String(r.id || "");
-    if (id && seen.has(id)) continue;
-    if (id) seen.add(id);
-    out.push(r);
-  }
-  return out;
-}
-function walletApprovalsFromState(ws = {}, month = "") {
-  let arr = Array.isArray(ws.approval_records) ? ws.approval_records : [];
-  if (month) arr = arr.filter(r => String(r.created_at_local || "").startsWith(month) || String(r.month || "") === month || String(r.created_at || "").startsWith(month));
-  return arr;
-}
-function walletPendingFromState(ws = {}) { return Array.isArray(ws.pending_records) ? ws.pending_records : []; }
-function walletMonthsFromState(ws = {}) { return Array.isArray(ws.month_summaries) ? ws.month_summaries : []; }
-async function getCloudWalletState(env, deviceId = DEFAULT_DEVICE) {
-  const row = await env.DB.prepare("SELECT value_json FROM companion_state WHERE key=?").bind(`wallet_cloud:${deviceId || DEFAULT_DEVICE}`).first();
-  try { return row ? JSON.parse(row.value_json || "{}") : { approvals: [] }; } catch (_) { return { approvals: [] }; }
-}
-async function putCloudWalletState(env, deviceId, data) {
-  const key = `wallet_cloud:${deviceId || DEFAULT_DEVICE}`;
-  const next = { ...(data || {}), updated_at: nowIso() };
-  await env.DB.prepare("INSERT OR REPLACE INTO companion_state(key, value_json, updated_at) VALUES(?,?,?)").bind(key, JSON.stringify(next), next.updated_at).run();
-  return next;
-}
-async function getWalletStateDirect(env, deviceId = DEFAULT_DEVICE) {
-  const state = await readDeviceStateObject(env, deviceId);
-  return { ok: true, device_id: deviceId, wallet_state: walletStateFromDeviceState(state), raw_updated_at: state.updated_at || state.updated_at_local || "" };
-}
-async function getWalletMonthStateDirect(env, deviceId = DEFAULT_DEVICE, month = "") {
-  const state = await readDeviceStateObject(env, deviceId);
-  const ws = walletStateFromDeviceState(state);
-  const currentMonth = ws.month || ws.current_month || currentMonthKey();
-  const target = month || currentMonth;
-  if (!month || target === currentMonth) return { ok: true, device_id: deviceId, month: target, wallet_state: ws, direct: true };
-  const summary = walletMonthsFromState(ws).find(m => String(m.month || "") === target) || null;
-  return { ok: true, device_id: deviceId, month: target, wallet_state: { ok: true, month: target, month_label: target, month_summary: summary, note: "历史月份明细需要手机端本地账本；Cloudflare 侧直接返回可用月份摘要。" }, direct: true };
-}
-async function listWalletMonthsDirect(env, deviceId = DEFAULT_DEVICE) {
-  const state = await readDeviceStateObject(env, deviceId);
-  const ws = walletStateFromDeviceState(state);
-  return { ok: true, device_id: deviceId, month_summaries: walletMonthsFromState(ws), current_month: ws.current_month || ws.month || currentMonthKey(), raw_updated_at: state.updated_at || "" };
-}
-async function listWalletPendingDirect(env, deviceId = DEFAULT_DEVICE) {
-  const state = await readDeviceStateObject(env, deviceId);
-  const ws = walletStateFromDeviceState(state);
-  return { ok: true, device_id: deviceId, pending_count: Number(ws.pending_count || 0), approval_count: Number(ws.approval_count || 0), pending_records: walletPendingFromState(ws), approval_records: walletApprovalsFromState(ws), raw_updated_at: state.updated_at || "" };
-}
-async function listWalletApprovalsDirect(env, deviceId = DEFAULT_DEVICE, month = "") {
-  const state = await readDeviceStateObject(env, deviceId);
-  const ws = walletStateFromDeviceState(state);
-  const cloud = await getCloudWalletState(env, deviceId);
-  let records = dedupeById([...(Array.isArray(cloud.approvals) ? cloud.approvals : []), ...walletApprovalsFromState(ws, month)]);
-  if (month) records = records.filter(r => String(r.created_at_local || "").startsWith(month) || String(r.month || "") === month || String(r.created_at || "").startsWith(month));
-  const pending = records.filter(r => String(r.status || "") === "approval_pending" || String(r.decision || "") === "waiting");
-  return { ok: true, device_id: deviceId, month: month || ws.month || ws.current_month || "", pending_count: pending.length, approval_count: records.length, approval_records: records, raw_updated_at: state.updated_at || cloud.updated_at || "", direct: true };
-}
-async function getWalletRulesDirect(env, deviceId = DEFAULT_DEVICE) {
-  const state = await readDeviceStateObject(env, deviceId);
-  const ws = walletStateFromDeviceState(state);
-  return { ok: true, device_id: deviceId, rules: ws.rules || {}, raw_updated_at: state.updated_at || "" };
-}
-async function submitWalletApprovalDirect(env, deviceId = DEFAULT_DEVICE, args = {}) {
-  const amount = Number(args.amount || 0);
-  if (!Number.isFinite(amount) || amount <= 0) return { ok: false, error: "amount_required" };
-  const now = new Date();
-  const approval = {
-    id: args.id || crypto.randomUUID(),
-    amount: Math.round(amount * 100) / 100,
-    type: "approval_request",
-    category: args.category || "其他",
-    merchant: args.merchant || "",
-    item: args.item || args.note || "这笔消费",
-    reason: args.reason || "",
-    note: args.note || args.item || "这笔消费",
-    necessity: Number(args.necessity ?? 3),
-    impulse: Number(args.impulse ?? 3),
-    source: args.source || "mcp",
-    status: "approval_pending",
-    decision: "waiting",
-    approval_message: args.approval_message || "已提交给陪伴对象审批，等待回复。",
-    created_at_ms: Number(args.created_at_ms || now.getTime()),
-    created_at_local: args.created_at_local || localTimeText(now),
-    month: args.month || currentMonthKey()
-  };
-  const cloud = await getCloudWalletState(env, deviceId);
-  const approvals = dedupeById([approval, ...(Array.isArray(cloud.approvals) ? cloud.approvals : [])]).slice(0, 200);
-  await putCloudWalletState(env, deviceId, { ...cloud, approvals });
-  const cmd = await responseJson(await queueCommand(env, { device_id: deviceId, action: "submit_wallet_approval", ...approval, payload: { action: "submit_wallet_approval", ...approval } }));
-  return { ok: true, device_id: deviceId, approval, queued_sync: cmd, direct: true };
-}
-async function decideWalletApprovalDirect(env, deviceId = DEFAULT_DEVICE, args = {}) {
-  const id = String(args.id || "");
-  if (!id) return { ok: false, error: "id_required" };
-  const norm = normalizeWalletDecision(args.decision || args.status || "approved");
-  const message = args.note || args.message || args.approval_message || defaultWalletApprovalMessage(norm.decision);
-  let found = null;
-  const cloud = await getCloudWalletState(env, deviceId);
-  let approvals = Array.isArray(cloud.approvals) ? cloud.approvals.slice() : [];
-  approvals = approvals.map(r => {
-    if (r && String(r.id || "") === id) {
-      found = { ...r, status: norm.status, decision: norm.decision, approval_message: message, approved_by: args.approved_by || "陪伴对象", decided_at_ms: Date.now(), decided_at_local: localTimeText(new Date()) };
-      return found;
-    }
-    return r;
-  });
-  const state = await readDeviceStateObject(env, deviceId);
-  const ws = walletStateFromDeviceState(state);
-  if (Array.isArray(ws.approval_records)) {
-    ws.approval_records = ws.approval_records.map(r => {
-      if (r && String(r.id || "") === id) {
-        found = { ...r, status: norm.status, decision: norm.decision, approval_message: message, approved_by: args.approved_by || "陪伴对象", decided_at_ms: Date.now(), decided_at_local: localTimeText(new Date()) };
-        return found;
-      }
-      return r;
-    });
-    state.wallet_state = ws;
-    await writeDeviceStateObject(env, deviceId, state);
-  }
-  if (!found) {
-    found = { id, status: norm.status, decision: norm.decision, approval_message: message, approved_by: args.approved_by || "陪伴对象", decided_at_ms: Date.now(), decided_at_local: localTimeText(new Date()), source: "mcp_direct" };
-    approvals.unshift(found);
-  } else if (!approvals.some(r => r && String(r.id || "") === id)) approvals.unshift(found);
-  await putCloudWalletState(env, deviceId, { ...cloud, approvals: dedupeById(approvals).slice(0, 200) });
-  const payload = { action: args.safe_action || "decide_wallet_approval", id, decision: norm.decision, status: norm.decision, message, note: message, approval_message: message, approved_by: args.approved_by || "陪伴对象" };
-  const cmd = await responseJson(await queueCommand(env, { device_id: deviceId, ...payload, payload }));
-  return { ok: true, device_id: deviceId, approval: found, decision: norm.decision, message, queued_sync: cmd, direct: true };
-}
-async function walletApprovalRequestDirect(env, deviceId = DEFAULT_DEVICE, args = {}) {
-  const amount = Number(args.amount || 0);
-  let decision = String(args.decision || "");
-  let message = String(args.message || "");
-  const necessity = Number(args.necessity ?? 3), impulse = Number(args.impulse ?? 3);
-  if (!decision) {
-    decision = "approved"; message = "通过。记得买完回来给小金库记一笔。";
-    if (amount >= 50 && impulse >= 4 && necessity <= 3) { decision = "delayed"; message = "先冷静 20 分钟。真的还想要再回来申请。"; }
-  }
-  const created = await submitWalletApprovalDirect(env, deviceId, { ...args, source: "mcp" });
-  if (!created.ok) return created;
-  return await decideWalletApprovalDirect(env, deviceId, { id: created.approval.id, decision, message });
-}
-async function saveWalletRequestResultDirect(env, deviceId = DEFAULT_DEVICE, args = {}) {
-  return await decideWalletApprovalDirect(env, deviceId, { ...args, decision: args.status || args.decision || "ok", message: args.note || args.message || "", safe_action: "save_wallet_request_result" });
-}
-function takeoutStateFromDeviceState(state = {}) { return state.takeout_state && typeof state.takeout_state === "object" ? state.takeout_state : {}; }
-async function getTakeoutStateDirect(env, deviceId = DEFAULT_DEVICE) {
-  const state = await readDeviceStateObject(env, deviceId);
-  return { ok: true, device_id: deviceId, takeout_state: takeoutStateFromDeviceState(state), wallet_state: walletStateFromDeviceState(state), raw_updated_at: state.updated_at || state.updated_at_local || "" };
-}
-function takeoutCards(ts = {}) { return Array.isArray(ts.cards) ? ts.cards : []; }
-function takeoutEstimate(card = {}, fallback = 0) { const min = Number(card.price_min || 0), max = Number(card.price_max || 0); if (min > 0 && max > 0) return Math.round(((min + max) / 2) * 100) / 100; if (max > 0) return Math.round(max * 100) / 100; return Math.round(Math.max(min, fallback) * 100) / 100; }
-function takeoutMatch(card = {}, query = "") { const q = String(query || "").trim().toLowerCase(); if (!q) return true; const s = `${card.title || ""} ${card.items || ""} ${card.tags || ""} ${card.note || ""} ${card.platform || ""}`.toLowerCase(); return q.split(/\s+/).some(part => part && s.includes(part)); }
-async function suggestTakeoutOptionsDirect(env, deviceId = DEFAULT_DEVICE, args = {}) {
-  const state = await readDeviceStateObject(env, deviceId);
-  const ts = takeoutStateFromDeviceState(state);
-  const budget = Number(args.budget ?? ts.meal_budget ?? 25);
-  const limit = Math.max(1, Math.min(8, Number(args.limit || 3)));
-  const cards = takeoutCards(ts);
-  const picked = [];
-  for (let pass = 0; pass < 3 && picked.length < limit; pass++) {
-    for (const card of cards) {
-      if (!card || picked.some(x => String(x.id || "") === String(card.id || ""))) continue;
-      const est = takeoutEstimate(card, budget);
-      const budgetOk = est <= 0 || budget <= 0 || est <= budget;
-      const queryOk = takeoutMatch(card, args.query || "");
-      if ((pass === 0 && budgetOk && queryOk) || (pass === 1 && budgetOk) || pass === 2) picked.push({ ...card, estimated_amount: est, budget_ok: budgetOk, reason: budgetOk ? "在单餐预算内，适合快速打开。" : `可能超过单餐预算 ¥${budget.toFixed(2)}，建议先走小金库申请。` });
-      if (picked.length >= limit) break;
-    }
-  }
-  return { ok: true, device_id: deviceId, meal_budget: Math.round(budget * 100) / 100, taste_note: ts.taste_note || "", suggestions: picked, note: "只从用户保存的常点外卖库里推荐；不会自动下单或付款。" };
 }
 
 async function saveDeviceReport(env, data) {
@@ -1550,15 +1132,6 @@ async function saveWhisper(env, data) {
 async function saveCompanionAction(env, data) {
   const event = await upsertActivity(env, { ...data, source: "linche", type: data.type || data.kind || "activity", title: data.title || "完成了一次行动", subtitle: data.summary || data.subtitle || "", status: data.status || "completed" });
   return json({ ok: true, action: { id: event.id, at: event.created_at, kind: event.type, title: event.title, summary: event.subtitle, status: event.status, source: "linche" } });
-}
-async function saveUnlockRequest(env, data) {
-  const id = data.id || crypto.randomUUID(); const created = data.created_at || nowIso(); data.id = id; data.created_at = created;
-  await env.DB.prepare("INSERT OR REPLACE INTO unlock_requests(id, request_json, created_at) VALUES(?,?,?)").bind(id, JSON.stringify(data), created).run();
-  return json({ ok: true, request: data });
-}
-async function listUnlockRequests(env) {
-  const rows = await env.DB.prepare("SELECT request_json FROM unlock_requests ORDER BY created_at DESC LIMIT 50").all();
-  return json({ ok: true, requests: (rows.results || []).map(r => safeJson(r.request_json)) });
 }
 async function saveScreenshot(env, request) {
   if (!env.SCREENSHOT_KV) return json({ ok: false, error: "missing_kv_binding" }, 501);
