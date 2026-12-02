@@ -1,4 +1,11 @@
-# MCP 工具清单（v0.3.9.2-public）
+# MCP 工具清单（v0.3.9.7-public）
+
+## v0.3.9.7 幂等媒体暂停
+
+- `ensure_media_paused`：按 app 名称或 package 把媒体稳定设为暂停。
+- 工具优先使用 MediaSession 的单向 `pause()` 并回读状态；已经暂停时不执行第二次控制。
+- 返回 `before_state`、`after_state`、`verified`、`action_taken` 和 `method`，不再以坐标点击成功冒充媒体状态成功。
+- 状态未知时仍禁止改用播放/暂停 toggle 验证。
 
 ## v0.3.8.6 日记批注工具
 
@@ -70,7 +77,7 @@ Render 一键部署时，`LINJIAN_URL` 会由 Blueprint 自动引用 server 的�
 - `phone_back(device_id)`：执行返回。
 - `phone_recents(device_id)`：打开最近任务。
 - `list_known_apps()`：列出预置 App 包名和用户手动保存的包名。
-- `save_known_app(alias, package, device_id, wait_seconds)`：保存应用昵称与包名，之后可用昵称打开或守护。
+- `save_known_app(alias, package, device_id, wait_seconds)`：保存应用昵称与包名，之后可用昵称打开。
 
 ## 通知、天气和提醒
 
@@ -120,26 +127,23 @@ Render 一键部署时，`LINJIAN_URL` 会由 Blueprint 自动引用 server 的�
 
 ## 归电
 
-归电用于把用户从目标 App 或手机使用中叫回指定目标应用。公开版目标 App 由用户配置，不写死到私人 App。
+归电用于显示全屏提醒并记录用户的回应节奏。
 
-- `get_guidian_state(device_id)`：读取归电状态和设置：上次回来、下次最早归电、今日次数、拒绝理由、目标 App、主题等。
+- `get_guidian_state(device_id)`：读取归电状态和设置：上次回来、下次最早归电、今日次数、拒绝理由、主题等。
 - `set_guidian_config(enabled, interval_minutes, cooldown_minutes, daily_max, quiet_enabled, quiet_start, quiet_end, fullscreen, theme, prompts, quick_reasons, device_id, wait_seconds)`：调整归电设置。
 - `trigger_guidian(device_id, wait_seconds)`：立刻触发一次归电全屏页，用于测试或主动叫回。
-- `mark_guidian_returned(source, device_id, wait_seconds)`：手动标记用户已经回到归电目标 App。
+- `mark_guidian_returned(source, device_id, wait_seconds)`：手动记录用户已经回应归电。
 
 ## 主动关心策略
 
 - `get_care_policy()`：读取主动关心策略，包括关心开关、风格、允许动作、重点 App、安静时段、冷却时间等。
 - `set_care_policy(active_care_enabled, consent_mode, care_style, allowed_actions, sensitive_apps_json, quiet_start, quiet_end, timezone_offset, repeat_cooldown_minutes, history_limit, notes, policy_json)`：更新主动关心策略。
-- `record_care_event(action, target_app, package, reason, result, tone, device_id)`：记录一次关心动作，避免短时间重复提醒。
+- `record_care_event(action, reason, result, tone, device_id)`：记录一次关心动作，避免短时间重复提醒。
 - `get_care_history(limit)`：读取最近主动关心记录。
-
-
-
 
 ## 到访记录
 
-到访记录用于记录用户主动回来找 AI 的时间，便于做关系型时间线、日记、归电和主动关心。它不读取手机隐私内容。
+到访记录用于记录用户主动回来找 AI 的时间，便于形成关系时间线并支持日记、归电和主动关心。
 
 - `record_visit(source, event, note, mood, conversation_hint, timezone_offset, duplicate_window_minutes)`：记录一次到访。
 - `get_last_visit(source, timezone_offset)`：读取最近一次到访时间。
@@ -152,48 +156,5 @@ Render 一键部署时，`LINJIAN_URL` 会由 Blueprint 自动引用 server 的�
 - 不要把 Token 发给陌生客户端。
 - 自动发送评论、自动点击和输入建议默认手动确认。
 - 公开版不包含私人 Token、私人服务地址、固定私人关系和不可公开的专属接口。
-
-
-## v0.3.8.6 小金库双向申请工具
-
-- `submit_companion_wallet_request`：陪伴者提交申请，等待用户处理。
-- `list_companion_wallet_requests`：陪伴者读取自己提交的申请和用户处理结果。
-- `list_wallet_request_results`：按发起方和状态筛选申请结果。
-- `save_user_wallet_request_result`：在用户明确同意后，写回用户对陪伴者申请的通过 / 暂缓 / 驳回和理由。
-- `edit_wallet_record`：编辑已记入小金库的账单金额、分类、商家和备注。
-- `delete_wallet_record`：删除一条小金库账单。
-
-## v0.3.8.6 外卖助手工具
-
-- `get_takeout_state`：读取外卖助手预算、口味偏好、常点外卖库和最近点单状态。
-- `set_takeout_budget`：设置单餐预算、今日外卖预算和口味偏好。
-- `add_takeout_card` / `save_takeout_card` / `update_takeout_card`：保存或编辑常点外卖卡片，支持分享链接、具体菜品链接、价格区间、备注、规格选择和金额保护。
-- `delete_takeout_card` / `remove_takeout_card`：删除常点外卖卡片。
-- `list_takeout_cards` / `list_takeout_meals`：读取常点外卖库。
-- `remember_takeout_meal` / `remember_current_takeout_meal`：把用户复制的当前外卖分享链接记成一道可复用的饭。
-- `suggest_takeout_options`：根据预算和偏好从常点库里推荐外卖。
-- `create_takeout_plan`：生成点餐行动卡。
-- `takeout_wallet_request`：把外卖计划提交到小金库审批；审批通过后自动入账，付款仍由用户本人确认。
-- `open_takeout_link` / `open_takeout_plan`：打开外卖链接，不会确认订单或付款。
-- `copy_takeout_note`：复制外卖备注。
-- `record_takeout_order`：用户付款后手动补记外卖支出。
-- `prepare_takeout_checkout` / `auto_takeout_checkout`：由手机端在本地连续操作到收银台/付款页；不会点击真正支付按钮。
-- `get_takeout_checkout_status`：读取自动点单进度。
-- `cancel_takeout_checkout`：取消自动点单任务。
-
-
-## v0.3.8.6 新增工具暴露修复
-
-如果 `/health` 已显示小金库双向申请和外卖助手工具，但 AI 客户端工具面板没有暴露出来，请优先检查 MCP 服务是否已经重新部署到 `0.3.8.6`。
-
-本版提供两个兜底方案：
-
-- `wallet_takeout_action`：普通 `/mcp` 中靠前暴露的统一入口。参数 `action` 填具体工具名，`payload_json` 填对应参数 JSON。
-- `/mcp-wallet`：小金库/外卖助手专用端点。连接地址示例：`https://你的-mcp-域名/mcp-wallet`。
-
-常用 action 示例：`submit_companion_wallet_request`、`list_companion_wallet_requests`、`save_user_wallet_request_result`、`get_takeout_state`、`prepare_takeout_checkout`。
-
-
-
 
 `rename_diary_book` 已支持缺少 `book_id` 时自动处理：传 `old_name + new_name` 可按名字匹配；如果手机端只有一本日记本，只传 `new_name` 也会自动重命名。用户要求改名时不要反复调用 `list_diary_books`。

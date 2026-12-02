@@ -84,9 +84,9 @@ public class MainActivity extends Activity {
     private Button drawerGuidianButton, drawerGuidianSettingsButton, drawerCalendarButton, saveCalendarEventButton;
     private CheckBox remindersEnabled, batteryRuleEnabled, screenRuleEnabled, waterRuleEnabled, restRuleEnabled, cycleEnabled, foregroundPopupEnabled, homeModeEnabled;
     private CheckBox guidianEnabled, guidianRemoteEnabled, guidianFullscreenEnabled, guidianQuietEnabled, calendarLunarEnabled, calendarRepeatEnabled, calendarBannerEnabled;
-    private Button tabSettings, tabSee, tabControl, tabLife, tabGate, tabDebug;
+    private Button tabSettings, tabSee, tabControl, tabLife, tabGuard, tabDebug;
     private View quickSeeButton, quickGuardButton;
-    private View sectionSettings, sectionSee, sectionControl, sectionLife, sectionGate, sectionDebug;
+    private View sectionSettings, sectionSee, sectionControl, sectionLife, sectionGuard, sectionDebug;
     private View heroCard, bottomNav, topHeader;
     private View drawerTheme, drawerNowState, drawerConnection, drawerPermission, drawerControlTest, drawerKnownApps, drawerHomeMode, drawerReminder, drawerCycle, drawerDebug, drawerWeather, drawerVersion;
     private View drawerGuidian, drawerGuidianSettings, drawerCalendar;
@@ -116,27 +116,57 @@ public class MainActivity extends Activity {
     private boolean guardianCalendarDetailOpen = false;
     private boolean diaryPageOpen = false, diaryContentOpen = false;
     private String diaryBookId = "", diarySelectedDate = "", diaryCurrentEntryId = "";
-    private View diaryExpandedPaperView;
-    private TextView diaryExpandedContentView, diaryExpandedHintView;
+    private DiaryPaperBinding diaryExpandedBinding;
+    private String lastAppliedVisualTheme = "";
     private FrameLayout diaryDateDrawerOverlay;
     private LinearLayout diaryDateDrawerPanel;
     private GuardianRingView guardianRing;
     private long lastCompanionSyncAt = 0L;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
+    private static final class DiaryPaperBinding {
+        final String entryId;
+        final JSONObject entry;
+        final LinearLayout paper;
+        final LinearLayout contentSlot;
+        final TextView collapsedContent;
+        final View annotationCountRow;
+        final TextView hint;
+        final int annotationCount;
+        View expandedContent;
+
+        DiaryPaperBinding(String entryId, JSONObject entry, LinearLayout paper,
+                          LinearLayout contentSlot, TextView collapsedContent,
+                          View annotationCountRow, TextView hint, int annotationCount) {
+            this.entryId = entryId;
+            this.entry = entry;
+            this.paper = paper;
+            this.contentSlot = contentSlot;
+            this.collapsedContent = collapsedContent;
+            this.annotationCountRow = annotationCountRow;
+            this.hint = hint;
+            this.annotationCount = annotationCount;
+        }
+    }
+
     private final Runnable refreshTick = new Runnable() {
-        @Override public void run() { serviceRunning = CompanionService.isRunning(); updateUI(); uiHandler.postDelayed(this, 1500); }
+        @Override public void run() {
+            serviceRunning = CompanionService.isRunning();
+            if (!("see".equals(currentTab) && diaryContentOpen)) updateUI();
+            uiHandler.postDelayed(this, 1500);
+        }
     };
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AppPrefs.clearRetiredFeatureData(this);
         setContentView(R.layout.activity_main);
         bindViews();
         buildMagazinePages();
         loadSettings();
         NowState.start(this);
 
-        DebugState.append(this, "掌心窗公开版 v0.3.9.0 已打开");
+        DebugState.append(this, "掌心窗公开版 v0.3.9.7 已打开");
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 13);
         serviceRunning = CompanionService.isRunning();
         updateUI();
@@ -194,10 +224,10 @@ public class MainActivity extends Activity {
         if (tabSee != null) tabSee.setOnClickListener(v -> showTab("see"));
         if (tabControl != null) tabControl.setOnClickListener(v -> showTab("settings"));
         if (tabLife != null) tabLife.setOnClickListener(v -> showTab("life"));
-        if (tabGate != null) tabGate.setOnClickListener(v -> showTab("gate"));
+        if (tabGuard != null) tabGuard.setOnClickListener(v -> showTab("guard"));
         if (tabDebug != null) tabDebug.setOnClickListener(v -> showTab("settings"));
         if (quickSeeButton != null) quickSeeButton.setOnClickListener(v -> showTab("see"));
-        if (quickGuardButton != null) quickGuardButton.setOnClickListener(v -> showTab("gate"));
+        if (quickGuardButton != null) quickGuardButton.setOnClickListener(v -> showTab("guard"));
         CompanionWindowState.recordJourney(this, "打开掌心窗", "回到今天的窗边");
         showTab("life");
         applyBottomNavigationInsets();
@@ -218,8 +248,8 @@ public class MainActivity extends Activity {
         drawerGuidianButton = findViewById(R.id.drawerGuidianButton); drawerGuidianSettingsButton = findViewById(R.id.drawerGuidianSettingsButton); drawerCalendarButton = findViewById(R.id.drawerCalendarButton); saveCalendarEventButton = findViewById(R.id.saveCalendarEventButton);
         remindersEnabled = findViewById(R.id.remindersEnabled); batteryRuleEnabled = findViewById(R.id.batteryRuleEnabled); screenRuleEnabled = findViewById(R.id.screenRuleEnabled); waterRuleEnabled = findViewById(R.id.waterRuleEnabled); restRuleEnabled = findViewById(R.id.restRuleEnabled); cycleEnabled = findViewById(R.id.cycleEnabled); foregroundPopupEnabled = findViewById(R.id.foregroundPopupEnabled); homeModeEnabled = findViewById(R.id.homeModeEnabled);
         guidianEnabled = findViewById(R.id.guidianEnabled); guidianRemoteEnabled = findViewById(R.id.guidianRemoteEnabled); guidianFullscreenEnabled = findViewById(R.id.guidianFullscreenEnabled); guidianQuietEnabled = findViewById(R.id.guidianQuietEnabled); calendarLunarEnabled = findViewById(R.id.calendarLunarEnabled); calendarRepeatEnabled = findViewById(R.id.calendarRepeatEnabled); calendarBannerEnabled = findViewById(R.id.calendarBannerEnabled);
-        tabSettings = findViewById(R.id.tabSettings); tabSee = findViewById(R.id.tabSee); tabControl = findViewById(R.id.tabControl); tabLife = findViewById(R.id.tabLife); tabGate = findViewById(R.id.tabGate); tabDebug = findViewById(R.id.tabDebug); quickSeeButton = findViewById(R.id.quickSeeButton); quickGuardButton = findViewById(R.id.quickGuardButton);
-        sectionSettings = findViewById(R.id.sectionSettings); sectionSee = findViewById(R.id.sectionSee); sectionControl = findViewById(R.id.sectionControl); sectionLife = findViewById(R.id.sectionLife); sectionGate = findViewById(R.id.sectionGate); sectionDebug = findViewById(R.id.sectionDebug);
+        tabSettings = findViewById(R.id.tabSettings); tabSee = findViewById(R.id.tabSee); tabControl = findViewById(R.id.tabControl); tabLife = findViewById(R.id.tabLife); tabGuard = findViewById(R.id.tabGuard); tabDebug = findViewById(R.id.tabDebug); quickSeeButton = findViewById(R.id.quickSeeButton); quickGuardButton = findViewById(R.id.quickGuardButton);
+        sectionSettings = findViewById(R.id.sectionSettings); sectionSee = findViewById(R.id.sectionSee); sectionControl = findViewById(R.id.sectionControl); sectionLife = findViewById(R.id.sectionLife); sectionGuard = findViewById(R.id.sectionGuard); sectionDebug = findViewById(R.id.sectionDebug);
         heroCard = findViewById(R.id.heroCard); bottomNav = findViewById(R.id.bottomNav);
         drawerTheme = findViewById(R.id.drawerTheme); drawerNowState = findViewById(R.id.drawerNowState); drawerConnection = findViewById(R.id.drawerConnection); drawerPermission = findViewById(R.id.drawerPermission); drawerControlTest = findViewById(R.id.drawerControlTest); drawerKnownApps = findViewById(R.id.drawerKnownApps); drawerHomeMode = findViewById(R.id.drawerHomeMode); drawerReminder = findViewById(R.id.drawerReminder); drawerCycle = findViewById(R.id.drawerCycle); drawerDebug = findViewById(R.id.drawerDebug); drawerWeather = findViewById(R.id.drawerWeather); drawerVersion = findViewById(R.id.drawerVersion);
         drawerGuidian = findViewById(R.id.drawerGuidian); drawerGuidianSettings = findViewById(R.id.drawerGuidianSettings); drawerCalendar = findViewById(R.id.drawerCalendar);
@@ -237,9 +267,9 @@ public class MainActivity extends Activity {
         View guard = buildGuardMagazine();
         replaceScrollContent(sectionLife, today);
         replaceScrollContent(sectionSee, companion);
-        replaceScrollContent(sectionGate, guard);
+        replaceScrollContent(sectionGuard, guard);
         if (sectionSee != null) sectionSee.setVisibility(View.GONE);
-        if (sectionGate != null) sectionGate.setVisibility(View.GONE);
+        if (sectionGuard != null) sectionGuard.setVisibility(View.GONE);
         if (saveCalendarEventButton != null) saveCalendarEventButton.setOnClickListener(v -> saveCalendarEvent());
         LinearLayout settings = scrollColumn(sectionSettings);
         if (settings != null) {
@@ -414,7 +444,7 @@ public class MainActivity extends Activity {
         LinearLayout links = editorialCard();
         links.addView(title("轻轻打开一扇窗", 14));
         quickSeeButton = featureRow("陪伴", "看" + AppPrefs.companionName(this) + "留下的话与行动", R.drawable.ic_heart_wave, () -> showTab("see"));
-        quickGuardButton = featureRow("守护", "重要的人和日子都在这里", R.drawable.ic_shield, () -> showTab("gate"));
+        quickGuardButton = featureRow("守护", "重要的人和日子都在这里", R.drawable.ic_shield, () -> showTab("guard"));
         links.addView(quickSeeButton, matchWrapTop(8));
         links.addView(divider());
         links.addView(quickGuardButton);
@@ -716,9 +746,7 @@ public class MainActivity extends Activity {
 
     private View buildDiaryContentPage(JSONArray searchResults) {
         LinearLayout root = pageColumn();
-        diaryExpandedPaperView = null;
-        diaryExpandedContentView = null;
-        diaryExpandedHintView = null;
+        diaryExpandedBinding = null;
         JSONObject book = DiaryState.bookById(this, diaryBookId);
         LinearLayout top = horizontal();
         Button back = iconButton("←", "返回日记封面"); back.setOnClickListener(v -> showDiaryHomePage()); top.addView(back, new LinearLayout.LayoutParams(dp(36), dp(32)));
@@ -856,20 +884,70 @@ public class MainActivity extends Activity {
         String moodText = entry.optString("mood", "").trim(); TextView mood = label(moodText, 8); if (moodText.isEmpty()) mood.setVisibility(View.GONE); else { mood.setTextColor(Color.parseColor("#9B6E80")); mood.setPadding(dp(8), dp(2), dp(8), dp(2)); GradientDrawable moodBg = new GradientDrawable(); moodBg.setColor(Color.parseColor("#F7E7ED")); moodBg.setCornerRadius(dp(12)); moodBg.setStroke(dp(1), Color.parseColor("#E8CBD6")); mood.setBackground(moodBg); } meta.addView(mood); paper.addView(meta);
         TextView heading = title(entry.optString("title", "没有标题的一页"), 16); heading.setTypeface(Typeface.create("serif", Typeface.BOLD)); heading.setTextColor(Color.parseColor("#513E48")); paper.addView(heading, matchWrapTop(10));
 
-        if (current) {
-            paper.addView(buildDiaryAnnotationHint(annotationCount), matchWrapTop(10));
-            paper.addView(buildDiaryAnnotatedContent(entry), matchWrapTop(9));
-        } else {
-            TextView content = body(entry.optString("content", ""), 11); content.setTypeface(Typeface.create("serif", Typeface.NORMAL)); content.setTextColor(Color.parseColor("#66535C")); content.setLineSpacing(dp(8), 1f); setDiaryEntryExpanded(content, false); paper.addView(content, matchWrapTop(10));
-            if (annotationCount > 0) paper.addView(buildDiaryPaperCountRow(annotationCount), matchWrapTop(9));
-        }
+        LinearLayout contentSlot = new LinearLayout(this); contentSlot.setOrientation(LinearLayout.VERTICAL);
+        TextView collapsedContent = diaryBodyText(entry.optString("content", ""));
+        setDiaryEntryExpanded(collapsedContent, false);
+        contentSlot.addView(collapsedContent);
+        paper.addView(contentSlot, matchWrapTop(10));
+
+        View annotationCountRow = annotationCount > 0 ? buildDiaryPaperCountRow(annotationCount) : null;
+        if (annotationCountRow != null) paper.addView(annotationCountRow, matchWrapTop(9));
 
         String tags = diaryTagsText(entry.optJSONArray("tags")); if (!tags.isEmpty()) { TextView tagView = body(tags, 8); tagView.setTextColor(Color.parseColor("#A47788")); paper.addView(tagView, matchWrapTop(14)); }
         TextView expandHint = label(current ? "收起全文  ↑" : "点击展开全文  ↓", 8); expandHint.setTextColor(Color.parseColor("#A47788")); paper.addView(expandHint, matchWrapTop(11));
-        paper.setContentDescription(current ? "点击收起这篇日记" : "点击展开这篇日记");
-        paper.setOnClickListener(v -> { diaryCurrentEntryId = current ? "" : entryId; replaceScrollContent(sectionSee, buildDiaryContentPage(null)); animateDiaryPageSwap(); });
+        DiaryPaperBinding binding = new DiaryPaperBinding(entryId, entry, paper, contentSlot,
+                collapsedContent, annotationCountRow, expandHint, annotationCount);
+        setDiaryPaperExpanded(binding, current);
+        if (current) diaryExpandedBinding = binding;
+        paper.setOnClickListener(v -> toggleDiaryEntryPaper(binding));
         paper.setClickable(true); paper.setFocusable(true);
         return paper;
+    }
+
+    private TextView diaryBodyText(String text) {
+        TextView content = body(text, 11);
+        content.setTypeface(Typeface.create("serif", Typeface.NORMAL));
+        content.setTextColor(Color.parseColor("#66535C"));
+        content.setLineSpacing(dp(8), 1f);
+        return content;
+    }
+
+    private void toggleDiaryEntryPaper(DiaryPaperBinding binding) {
+        if (!(sectionSee instanceof ScrollView)) return;
+        ScrollView scroll = (ScrollView) sectionSee;
+        int paperOffset = binding.paper.getTop() - scroll.getScrollY();
+        boolean expanding = diaryExpandedBinding != binding;
+        if (expanding && diaryExpandedBinding != null) {
+            setDiaryPaperExpanded(diaryExpandedBinding, false);
+        }
+        setDiaryPaperExpanded(binding, expanding);
+        diaryCurrentEntryId = expanding ? binding.entryId : "";
+        diaryExpandedBinding = expanding ? binding : null;
+        scroll.post(() -> {
+            int targetY = Math.max(0, binding.paper.getTop() - paperOffset);
+            if (scroll.getScrollY() != targetY) scroll.scrollTo(0, targetY);
+        });
+    }
+
+    private void setDiaryPaperExpanded(DiaryPaperBinding binding, boolean expanded) {
+        if (expanded && binding.expandedContent == null) {
+            LinearLayout expandedContent = new LinearLayout(this);
+            expandedContent.setOrientation(LinearLayout.VERTICAL);
+            expandedContent.addView(buildDiaryAnnotationHint(binding.annotationCount));
+            expandedContent.addView(buildDiaryAnnotatedContent(binding.entry), matchWrapTop(9));
+            binding.expandedContent = expandedContent;
+            binding.contentSlot.addView(expandedContent);
+        }
+        binding.collapsedContent.setVisibility(expanded ? View.GONE : View.VISIBLE);
+        if (binding.expandedContent != null) {
+            binding.expandedContent.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        }
+        if (binding.annotationCountRow != null) {
+            binding.annotationCountRow.setVisibility(expanded ? View.GONE : View.VISIBLE);
+        }
+        binding.hint.setText(expanded ? "收起全文  ↑" : "点击展开全文  ↓");
+        binding.paper.setContentDescription(expanded ? "点击收起这篇日记" : "点击展开这篇日记");
+        binding.paper.requestLayout();
     }
 
     private View buildDiaryAnnotationHint(int annotationCount) {
@@ -899,11 +977,14 @@ public class MainActivity extends Activity {
             final int index = i;
             final String quote = paragraphs.get(i);
             JSONArray notes = diaryNotesForParagraph(allNotes, index);
-            LinearLayout block = new LinearLayout(this); block.setOrientation(LinearLayout.VERTICAL); block.setPadding(dp(11), dp(9), dp(11), dp(9));
+            boolean annotated = notes.length() > 0;
+            LinearLayout block = new LinearLayout(this); block.setOrientation(LinearLayout.VERTICAL);
+            block.setPadding(annotated ? dp(11) : 0, annotated ? dp(9) : 0,
+                    annotated ? dp(11) : 0, annotated ? dp(9) : 0);
             if (notes.length() > 0) {
                 GradientDrawable bg = new GradientDrawable(); bg.setColor(Color.parseColor("#FFF4F7")); bg.setCornerRadius(dp(14)); bg.setStroke(dp(1), Color.parseColor("#F0CCD8")); block.setBackground(bg);
             }
-            TextView paragraph = body(quote, 11); paragraph.setTypeface(Typeface.create("serif", Typeface.NORMAL)); paragraph.setTextColor(Color.parseColor("#66535C")); paragraph.setLineSpacing(dp(7), 1f); block.addView(paragraph);
+            TextView paragraph = diaryBodyText(quote); block.addView(paragraph);
             block.setOnLongClickListener(v -> { showAddDiaryAnnotationDialog(entry, index, quote); return true; });
             paragraph.setOnLongClickListener(v -> { showAddDiaryAnnotationDialog(entry, index, quote); return true; });
             block.setContentDescription("长按给这一段留下页边纸条");
@@ -993,24 +1074,6 @@ public class MainActivity extends Activity {
     private void setDiaryEntryExpanded(TextView content, boolean expanded) {
         content.setMaxLines(expanded ? Integer.MAX_VALUE : 4);
         content.setEllipsize(expanded ? null : TextUtils.TruncateAt.END);
-    }
-
-    private void toggleDiaryEntryPaper(View paper, TextView content, TextView hint, String entryId) {
-        boolean expanding = !entryId.equals(diaryCurrentEntryId);
-        if (expanding && diaryExpandedContentView != null && diaryExpandedContentView != content) {
-            setDiaryEntryExpanded(diaryExpandedContentView, false);
-            if (diaryExpandedHintView != null) diaryExpandedHintView.setText("点击展开全文  ↓");
-            if (diaryExpandedPaperView != null) diaryExpandedPaperView.setContentDescription("点击展开这篇日记");
-        }
-        diaryCurrentEntryId = expanding ? entryId : "";
-        setDiaryEntryExpanded(content, expanding);
-        hint.setText(expanding ? "收起全文  ↑" : "点击展开全文  ↓");
-        paper.setContentDescription(expanding ? "点击收起这篇日记" : "点击展开这篇日记");
-        diaryExpandedPaperView = expanding ? paper : null;
-        diaryExpandedContentView = expanding ? content : null;
-        diaryExpandedHintView = expanding ? hint : null;
-        content.setAlpha(.35f); content.animate().alpha(1f).setDuration(180).start();
-        paper.requestLayout();
     }
 
     private View buildDiarySearchResultCard(JSONObject entry) {
@@ -1104,13 +1167,11 @@ public class MainActivity extends Activity {
         root.addView(guardSettingBlock("天气地区", "家与常用地点", R.drawable.ic_cloud, drawerWeather), marginBottom(11));
 
         root.addView(label("安心规则", 9), marginBottom(6));
-        root.addView(actionSettingBlock("小金库", "预算、记账与花钱审批", R.drawable.ic_wallet, () -> startActivity(new Intent(this, WalletActivity.class))), marginBottom(7));
-        root.addView(actionSettingBlock("今天吃什么", "常点外卖、预算与小金库联动", R.drawable.ic_wallet, () -> startActivity(new Intent(this, TakeoutActivity.class))), marginBottom(7));
         root.addView(guardSettingBlock("主动提醒", "电量、休息与喝水", R.drawable.ic_clock, drawerReminder), marginBottom(7));
         root.addView(guardSettingBlock("周期提醒", AppPrefs.userName(this) + "的周期与关怀", R.drawable.ic_heart_wave, drawerCycle), marginBottom(11));
 
         root.addView(label("回家与设备", 9), marginBottom(6));
-        root.addView(guardSettingBlock("回家模式", "使用时长达到阈值后只发提醒", R.drawable.ic_home, drawerHomeMode), marginBottom(10));
+        root.addView(guardSettingBlock("回家模式", "使用时长达到阈值后发出提醒", R.drawable.ic_home, drawerHomeMode), marginBottom(10));
 
         LinearLayout ending = editorialCard();
         ending.setOrientation(LinearLayout.HORIZONTAL);
@@ -1135,13 +1196,13 @@ public class MainActivity extends Activity {
     private void showGuardianCalendarDetailPage() {
         guardianCalendarDetailOpen = true;
         updateHeader(currentTab);
-        replaceScrollContent(sectionGate, buildGuardianCalendarDetailPage());
+        replaceScrollContent(sectionGuard, buildGuardianCalendarDetailPage());
         updateGuardianCalendarView();
     }
 
     private void showGuardHomePage() {
         guardianCalendarDetailOpen = false;
-        replaceScrollContent(sectionGate, buildGuardMagazine());
+        replaceScrollContent(sectionGuard, buildGuardMagazine());
         updateUI();
     }
 
@@ -1850,12 +1911,12 @@ public class MainActivity extends Activity {
 
     private void showTab(String tab) {
         currentTab = tab;
-        setVisible(sectionLife, "life".equals(tab)); setVisible(sectionSee, "see".equals(tab)); setVisible(sectionGate, "gate".equals(tab)); setVisible(sectionSettings, "settings".equals(tab));
+        setVisible(sectionLife, "life".equals(tab)); setVisible(sectionSee, "see".equals(tab)); setVisible(sectionGuard, "guard".equals(tab)); setVisible(sectionSettings, "settings".equals(tab));
         setVisible(sectionControl, false); setVisible(sectionDebug, false);
-        setTabSelected(tabLife, "life".equals(tab)); setTabSelected(tabSee, "see".equals(tab)); setTabSelected(tabGate, "gate".equals(tab)); setTabSelected(tabSettings, "settings".equals(tab));
+        setTabSelected(tabLife, "life".equals(tab)); setTabSelected(tabSee, "see".equals(tab)); setTabSelected(tabGuard, "guard".equals(tab)); setTabSelected(tabSettings, "settings".equals(tab));
         updateHeader(tab);
         applyVisualTheme();
-        View active = "life".equals(tab) ? sectionLife : ("see".equals(tab) ? sectionSee : ("gate".equals(tab) ? sectionGate : sectionSettings));
+        View active = "life".equals(tab) ? sectionLife : ("see".equals(tab) ? sectionSee : ("guard".equals(tab) ? sectionGuard : sectionSettings));
         if (active != null) {
             active.setAlpha(0f);
             active.setTranslationY(dp(8));
@@ -1864,7 +1925,7 @@ public class MainActivity extends Activity {
     }
     private void updateHeader(String tab) {
         if (headerTitle == null || headerSubtitle == null) return;
-        boolean secondaryPage = ("see".equals(tab) && diaryPageOpen) || ("gate".equals(tab) && guardianCalendarDetailOpen);
+        boolean secondaryPage = ("see".equals(tab) && diaryPageOpen) || ("guard".equals(tab) && guardianCalendarDetailOpen);
         if (topHeader != null) topHeader.setVisibility(secondaryPage ? View.GONE : View.VISIBLE);
         String date = new SimpleDateFormat("M月d日 · EEEE", Locale.CHINA).format(new Date());
         if ("life".equals(tab)) { headerTitle.setText(greeting() + "，" + AppPrefs.userName(this)); headerSubtitle.setText(date); }
@@ -1872,12 +1933,12 @@ public class MainActivity extends Activity {
             if (diaryPageOpen) { headerTitle.setText("TA 的日记"); headerSubtitle.setText(diaryContentOpen ? "翻开纸页，读一读 TA 留下的今天。" : "把今天看见的你，轻轻写下来。"); }
             else { headerTitle.setText("总有人在窗边等你"); headerSubtitle.setText("记录温柔的小事，也看见" + AppPrefs.companionName(this) + "的陪伴。"); }
         }
-        else if ("gate".equals(tab)) {
+        else if ("guard".equals(tab)) {
             if (guardianCalendarDetailOpen) { headerTitle.setText("守护日历"); headerSubtitle.setText("把重要日子轻轻放在窗边。"); }
             else { headerTitle.setText("Toujours à tes côtés"); headerSubtitle.setText("一直在你身边 · 守护状态与重要日子"); }
         }
         else { headerTitle.setText("设置这扇窗"); headerSubtitle.setText("调整" + AppPrefs.companionName(this) + "、窗面、提醒与隐私记录。"); }
-        if (brandText != null) brandText.setText("掌心窗  ·  " + ("life".equals(tab) ? "今天" : ("see".equals(tab) ? (diaryPageOpen ? "TA 的日记" : "陪伴") : ("gate".equals(tab) ? (guardianCalendarDetailOpen ? "守护日历" : "守护") : "设置"))));
+        if (brandText != null) brandText.setText("掌心窗  ·  " + ("life".equals(tab) ? "今天" : ("see".equals(tab) ? (diaryPageOpen ? "TA 的日记" : "陪伴") : ("guard".equals(tab) ? (guardianCalendarDetailOpen ? "守护日历" : "守护") : "设置"))));
     }
     private String greeting() { int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); return h < 5 ? "夜深了" : (h < 11 ? "早上好" : (h < 14 ? "午安" : (h < 18 ? "下午好" : (h < 23 ? "晚上好" : "夜深了")))); }
     private void setVisible(View v, boolean visible) { if (v != null) v.setVisibility(visible ? View.VISIBLE : View.GONE); }
@@ -1958,6 +2019,7 @@ public class MainActivity extends Activity {
 
     private void applyVisualTheme() {
         UITheme t = UITheme.current(this);
+        lastAppliedVisualTheme = AppPrefs.get(this).getString(AppPrefs.KEY_THEME, "白桃粉");
         View root = ((ViewGroup) findViewById(android.R.id.content)).getChildAt(0);
         if (root != null) root.setBackground(t.background());
         getWindow().setStatusBarColor(t.bgTop);
@@ -1973,7 +2035,7 @@ public class MainActivity extends Activity {
         styleTree(root, t, false);
         setTabSelected(tabLife, "life".equals(currentTab));
         setTabSelected(tabSee, "see".equals(currentTab));
-        setTabSelected(tabGate, "gate".equals(currentTab));
+        setTabSelected(tabGuard, "guard".equals(currentTab));
         setTabSelected(tabSettings, "settings".equals(currentTab));
         styleThemeButton(themeCreamButton, t, "奶油绿"); styleThemeButton(themeBlueButton, t, "雾蓝白"); styleThemeButton(themePeachButton, t, "白桃粉"); styleThemeButton(themeNightButton, t, "夜航黑"); styleThemeButton(themeMintButton, t, "薄荷透明"); styleThemeButton(themePurpleButton, t, "星云紫");
         styleGuidianThemeButton(guidianThemeDuskButton, t, "粉色"); styleGuidianThemeButton(guidianThemeCloudButton, t, "白色"); styleGuidianThemeButton(guidianThemeBerryButton, t, "黑色");
@@ -2103,6 +2165,9 @@ public class MainActivity extends Activity {
 
     private void styleTree(View v, UITheme t, boolean insideCard) {
         if (v == null) return;
+        // Diary paper owns its typography and colors. Traversing a long expanded entry
+        // also made the 1.5-second status refresh visibly hitch.
+        if ("diary_paper".equals(v.getTag())) return;
         if (v instanceof ImageView && "hero_side_flower_overlay".equals(v.getTag())) v.setAlpha(t.dark ? .58f : .96f);
         else if (v instanceof ImageView && "decorative_art".equals(v.getTag())) v.setAlpha(t.dark ? .52f : .92f);
         if (v instanceof ImageView && "theme_icon".equals(v.getTag())) { ((ImageView) v).setColorFilter(t.primary); v.setBackground(t.soft(18)); }
@@ -2399,7 +2464,7 @@ public class MainActivity extends Activity {
         getSharedPreferences(AppPrefs.PREFS, MODE_PRIVATE).edit().putBoolean("user_stopped", false).apply(); requestIgnoreBatteryOptimization();
         Intent intent = new Intent(this, CompanionService.class); intent.putExtra("server_url", url); intent.putExtra("token", token);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent); else startService(intent);
-        DebugState.append(this, "已请求启动前台服务：公开版 v0.3.9.0 右侧 love 线稿花枝已启用"); serviceRunning = true; updateUI();
+        DebugState.append(this, "已请求启动前台服务：公开版 v0.3.9.7 右侧 love 线稿花枝已启用"); serviceRunning = true; updateUI();
     }
 
     private void stopCompanionService() { getSharedPreferences(AppPrefs.PREFS, MODE_PRIVATE).edit().putBoolean("user_stopped", true).apply(); stopService(new Intent(this, CompanionService.class)); DebugState.append(this, "已停止服务"); serviceRunning = false; updateUI(); }
@@ -2683,7 +2748,8 @@ public class MainActivity extends Activity {
         if (drawerGuidianButton != null && (drawerGuidian == null || drawerGuidian.getVisibility() != View.VISIBLE)) drawerGuidianButton.setText("归电  ›");
         if (drawerGuidianSettingsButton != null && (drawerGuidianSettings == null || drawerGuidianSettings.getVisibility() != View.VISIBLE)) drawerGuidianSettingsButton.setText("归电设置  ›");
         updateVersionUi();
-        applyVisualTheme();
+        String visualThemeName = AppPrefs.get(this).getString(AppPrefs.KEY_THEME, "白桃粉");
+        if (!visualThemeName.equals(lastAppliedVisualTheme)) applyVisualTheme();
         updateGuardianCalendarView();
     }
 

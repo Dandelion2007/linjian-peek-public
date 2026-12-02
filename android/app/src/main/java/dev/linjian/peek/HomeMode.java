@@ -7,7 +7,7 @@ import org.json.JSONObject;
 
 import java.util.Locale;
 
-/** 回家模式：看见指定 App 连续停留过久时，发送非强制提醒。 */
+/** 回家模式：看见指定 App 连续停留过久时发送提醒。 */
 public class HomeMode {
     private static final long MIN = 60L * 1000L;
     private static final String KEY_CURRENT_PKG = "home_mode_current_pkg";
@@ -30,10 +30,9 @@ public class HomeMode {
         try {
             SharedPreferences p = AppPrefs.get(ctx);
             if (!p.getBoolean(AppPrefs.KEY_HOME_MODE_ENABLED, false)) return "回家模式：关闭";
-            return "回家模式：开启（只提醒）" +
-                    "\n盯住：" + AppPrefs.homeWatchPackages(ctx) +
-                    "\n超过：" + p.getInt(AppPrefs.KEY_HOME_THRESHOLD_MIN, 10) + " 分钟  冷却：" + p.getInt(AppPrefs.KEY_HOME_COOLDOWN_MIN, 5) + " 分钟" +
-                    "\n不会自动切换或拦截应用";
+            return "回家模式：开启" +
+                    "\n观察：" + AppPrefs.homeWatchPackages(ctx) +
+                    "\n提醒阈值：" + p.getInt(AppPrefs.KEY_HOME_THRESHOLD_MIN, 10) + " 分钟  冷却：" + p.getInt(AppPrefs.KEY_HOME_COOLDOWN_MIN, 5) + " 分钟";
         } catch (Exception e) { return "回家模式读取失败：" + ScreenshotService.shortMsg(e); }
     }
 
