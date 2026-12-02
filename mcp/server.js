@@ -110,7 +110,10 @@ const KNOWN_APP_PACKAGES = {
   "QQ": "com.tencent.mobileqq",
   "QQ音乐": "com.tencent.qqmusic",
   "qq音乐": "com.tencent.qqmusic",
-  "qqmusic": "com.tencent.qqmusic"
+  "qqmusic": "com.tencent.qqmusic",
+  "网易云音乐": "com.netease.cloudmusic",
+  "网易云": "com.netease.cloudmusic",
+  "cloudmusic": "com.netease.cloudmusic"
 };
 
 function looksLikePackage(value = "") {
@@ -147,7 +150,8 @@ function missingAppTargetResult(action = "open_app") {
 }
 
 const APP_TARGET_ACTIONS = new Set([
-  "open_app"
+  "open_app",
+  "ensure_media_paused"
 ]);
 
 const COMPANION_ACTION_META = {
@@ -165,6 +169,7 @@ const COMPANION_ACTION_META = {
   trigger_guidian: ["守护", "发起归电", "轻轻叫你回到窗边"],
   care_action: ["守护", "执行关心行动", "完成一次主动照顾"],
   open_app: ["操作", "打开应用", "完成一次手机操作"],
+  ensure_media_paused: ["操作", "暂停媒体", "把指定播放器稳定设为暂停"],
   run_sequence: ["操作", "完成组合行动", "按顺序完成了一组手机动作"]
 };
 
@@ -808,11 +813,11 @@ async function fetchLatestImage() {
 
 
 function makeServer() {
-  const server = new McpServer({ name: "掌心窗", version: "0.3.9.6" });
+  const server = new McpServer({ name: "掌心窗", version: "0.3.9.7" });
   const commandBackedTools = new Set([
     "peek_screen", "get_screen_nodes", "tap_text", "input_text", "draft_xhs_comment", "xhs_comment", "send_visible_comment_after_confirmation",
     "add_guardian_calendar_event", "care_action", "trigger_guidian", "mark_guidian_returned",
-    "set_guidian_config", "send_weather_notification", "send_phone_command", "open_app", "phone_home", "phone_back", "phone_recents",
+    "set_guidian_config", "send_weather_notification", "send_phone_command", "open_app", "ensure_media_paused", "phone_home", "phone_back", "phone_recents",
     "send_notification", "set_alarm", "run_sequence", "save_known_app"
   ]);
   const originalTool = server.tool.bind(server);
@@ -1509,11 +1514,11 @@ function makeServer() {
   server.tool("list_known_apps", "列出预置和用户保存的 App 包名，包括小红书、微信、QQ、抖音等通用应用。", {}, async () => {
     const res = await linjianFetch("/api/known_apps", { timeout_ms: QUICK_FETCH_TIMEOUT_MS })
       .then((r) => r.json())
-      .catch(() => ({ ok: true, apps: { "小红书": "com.xingin.xhs", "微信": "com.tencent.mm", "QQ": "com.tencent.mobileqq", "抖音": "com.ss.android.ugc.aweme" } }));
+      .catch(() => ({ ok: true, apps: { "小红书": "com.xingin.xhs", "微信": "com.tencent.mm", "QQ": "com.tencent.mobileqq", "抖音": "com.ss.android.ugc.aweme", "网易云音乐": "com.netease.cloudmusic" } }));
     return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }] };
   });
 
-  server.tool("send_phone_command", "发送通用手机命令。action 可用 open_app/home/back/recents/tap/swipe/noop/set_alarm/send_notification/run_sequence/save_known_app/get_screen_nodes/tap_text/input_text，以及 get_guidian_state/set_guidian_config/trigger_guidian/mark_guidian_returned。set_alarm 支持 hour+minute，或 minutes=几分钟后。", {
+  server.tool("send_phone_command", "发送通用手机命令。action 可用 open_app/ensure_media_paused/home/back/recents/tap/swipe/noop/set_alarm/send_notification/run_sequence/save_known_app/get_screen_nodes/tap_text/input_text，以及 get_guidian_state/set_guidian_config/trigger_guidian/mark_guidian_returned。set_alarm 支持 hour+minute，或 minutes=几分钟后。", {
     action: z.string(), app: z.string().default(""), package: z.string().default(""), device_id: z.string().default(DEFAULT_DEVICE),
     x: z.number().default(0), y: z.number().default(0), x1: z.number().default(0), y1: z.number().default(0), x2: z.number().default(0), y2: z.number().default(0), duration: z.number().int().default(350),
     target_text: z.string().default(""), text: z.string().default(""), title: z.string().default(""), message: z.string().default(""),
@@ -1522,7 +1527,7 @@ function makeServer() {
   }, async (args) => {
     let outgoing = { ...args };
     const action = String(outgoing.action || "").toLowerCase();
-    const allowed = new Set(["open_app", "home", "back", "recents", "tap", "swipe", "noop", "set_alarm", "send_notification", "run_sequence", "save_known_app", "get_screen_nodes", "tap_text", "input_text", "peek", "get_life_state", "get_calendar_state", "upsert_calendar_event", "get_guidian_state", "set_guidian_config", "trigger_guidian", "mark_guidian_returned"]);
+    const allowed = new Set(["open_app", "ensure_media_paused", "home", "back", "recents", "tap", "swipe", "noop", "set_alarm", "send_notification", "run_sequence", "save_known_app", "get_screen_nodes", "tap_text", "input_text", "peek", "get_life_state", "get_calendar_state", "upsert_calendar_event", "get_guidian_state", "set_guidian_config", "trigger_guidian", "mark_guidian_returned"]);
     if (!allowed.has(action)) return textResult({ ok: false, error: "unsupported_or_removed_action", action });
     if (APP_TARGET_ACTIONS.has(action)) {
       const target = normalizeAppTarget(outgoing.app, outgoing.package);
@@ -1543,6 +1548,42 @@ function makeServer() {
     const observed = await waitCommand(id, DEFAULT_COMMAND_WAIT_SECONDS);
     postCompanionAction("open_app", { summary: `打开了${target.app || target.package || "指定应用"}` }).catch(() => null);
     return textResult({ ...result, observed_status: observed?.command || null, note: "命令已排队。若 observed_status 仍是 pending/dispatched，说明手机端尚未回传；可稍后查看掌心窗调试日志。" });
+  });
+
+  server.tool("ensure_media_paused", "把指定播放器稳定设为暂停。该操作是幂等的：媒体已经暂停时只返回 noop，重复调用绝不会恢复播放。优先使用 MediaSession.pause() 并回读播放状态；不要再额外点击界面的‘播放暂停’切换按钮。app/package 均留空时暂停当前活动媒体。", {
+    app: z.string().default(""),
+    package: z.string().default(""),
+    device_id: z.string().default(DEFAULT_DEVICE),
+    wait_seconds: z.number().int().min(3).max(20).default(8)
+  }, async ({ app = "", package: pkg = "", device_id = DEFAULT_DEVICE, wait_seconds = 8 }) => {
+    const target = normalizeAppTarget(app, pkg);
+    const queued = await postCommand({ action: "ensure_media_paused", app: target.app, package: target.package, device_id, payload: { app: target.app, package: target.package } });
+    const id = queued?.command?.id;
+    const observed = id ? await waitCommand(id, wait_seconds) : null;
+    const command = observed?.command || null;
+    let media_result = null;
+    try { media_result = command?.result ? JSON.parse(command.result) : null; } catch {}
+    if (media_result || command?.status === "completed" || command?.status === "failed") {
+      const subject = target.app || target.package || "当前媒体";
+      const activityOk = Boolean(media_result?.ok || command?.status === "completed");
+      const activitySummary = media_result?.verified
+        ? `已确认${subject}处于暂停状态`
+        : activityOk
+          ? `已向${subject}发送单向暂停指令，状态尚未回报`
+          : `未能暂停${subject}`;
+      postCompanionAction("ensure_media_paused", {
+        summary: activitySummary,
+        status: activityOk ? "completed" : "failed"
+      }).catch(() => null);
+    }
+    return textResult({
+      ok: Boolean(media_result?.ok || command?.status === "completed"),
+      queued,
+      observed_status: command,
+      media_result,
+      idempotent: true,
+      safety_note: "该工具只发送 pause，不使用 play/pause toggle。若状态未知，可再次调用本工具；不要改用坐标点击验证。"
+    });
   });
 
   server.tool("phone_home", "让手机回到桌面。", { device_id: z.string().default(DEFAULT_DEVICE) }, async ({ device_id = DEFAULT_DEVICE }) => ({ content: [{ type: "text", text: JSON.stringify(await postCommand({ action: "home", device_id }), null, 2) }] }));
@@ -1567,7 +1608,7 @@ function makeServer() {
 
 
   const stepSchema = z.object({
-    action: z.string().describe("动作：open_app/home/back/recents/tap/swipe/peek/send_notification/set_alarm/wait/get_life_state/get_calendar_state/upsert_calendar_event"),
+    action: z.string().describe("动作：open_app/ensure_media_paused/home/back/recents/tap/swipe/peek/send_notification/set_alarm/wait/get_life_state/get_calendar_state/upsert_calendar_event"),
     label: z.string().default(""),
     app: z.string().default(""),
     package: z.string().default(""),
@@ -1650,7 +1691,7 @@ app.get("/", (_req, res) => res.type("text/plain").send("掌心窗 unified MCP i
 app.get("/health", (_req, res) => res.json({
   ok: true,
   service: "linjian-public-mcp",
-  version: "0.3.9.6",
+  version: "0.3.9.7",
   has_url: Boolean(LINJIAN_URL_CANDIDATES.length),
   has_token: Boolean(LINJIAN_TOKEN),
   configured_linjian_url: RAW_LINJIAN_URL || "",

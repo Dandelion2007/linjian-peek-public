@@ -1,4 +1,4 @@
-const VERSION = "0.3.9.6";
+const VERSION = "0.3.9.7";
 // MCP Apps clients cache UI resources by URI. Change the URI whenever the HTML changes.
 const STICKER_WIDGET_URI = "ui://linjian/sticker-card-v0433.html";
 const STICKER_WIDGET_ORIGIN = "https://linjian-peek-cloudflare.linzhi524.workers.dev";
@@ -9,10 +9,11 @@ const KNOWN_APPS = {
   "QQ": "com.tencent.mobileqq", qq: "com.tencent.mobileqq",
   "抖音": "com.ss.android.ugc.aweme", douyin: "com.ss.android.ugc.aweme",
   "ChatGPT": "com.openai.chatgpt", chatgpt: "com.openai.chatgpt",
+  "网易云音乐": "com.netease.cloudmusic", "网易云": "com.netease.cloudmusic", cloudmusic: "com.netease.cloudmusic",
   Speedcat: "", speedcat: ""
 };
 const ALLOWED_ACTIONS = new Set([
-  "noop", "peek", "play_audio", "play_lingyin", "play_jingming", "open_app", "home", "back", "recents",
+  "noop", "peek", "play_audio", "play_lingyin", "play_jingming", "open_app", "ensure_media_paused", "home", "back", "recents",
   "tap", "swipe", "set_alarm", "send_notification", "run_sequence", "save_known_app", "get_screen_nodes", "tap_text", "input_text", "get_zhizhi_now", "get_guidian_state", "set_guidian_config",
   "trigger_guidian", "mark_guidian_returned", "get_calendar_state", "upsert_calendar_event", "add_calendar_event", "delete_calendar_event",
   "create_diary_book", "list_diary_books", "rename_diary_book", "update_diary_book_cover", "write_diary_entry", "list_diary_entries", "read_diary_entry", "read_diary_entry_with_annotations", "add_diary_annotation", "list_diary_annotations", "mark_diary_annotations_seen", "delete_diary_annotation", "search_diary_entries", "update_diary_entry", "delete_diary_entry", "delete_diary_book"
@@ -140,6 +141,7 @@ const MCP_TOOLS = [
 
   { name: "send_notification", description: "发送手机系统通知提醒。", inputSchema: obj({ title: str("掌心窗提醒"), message: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }, ["message"]) },
   { name: "open_app", description: "打开指定 App；app 可填 小红书/微信/QQ/抖音/ChatGPT，或传 package。", inputSchema: obj({ app: str(""), package: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
+  { name: "ensure_media_paused", description: "把指定播放器稳定设为暂停。该操作幂等，重复调用不会恢复播放；不要再用坐标点击播放/暂停切换键验证。", inputSchema: obj({ app: str(""), package: str(""), device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
   { name: "phone_home", description: "让手机回到桌面。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
   { name: "phone_back", description: "让手机返回上一页。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
   { name: "phone_recents", description: "打开最近任务。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), wait_seconds: int(8) }) },
@@ -168,7 +170,7 @@ const MCP_TOOLS = [
   { name: "get_weather_state", description: "读取手机最近上报的天气/地区状态。Cloudflare 版不外连天气服务。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), city: str("") }) },
   { name: "send_weather_notification", description: "根据手机最近上报天气/地区，给手机发送一条天气提醒通知。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE), city: str(""), title: str("掌心窗天气提醒"), wait_seconds: int(8) }) },
   { name: "get_senses_state", description: "读取轻量感官状态：生活状态、归电和最近活动；不包含声息、聆音、鲸鸣。", inputSchema: obj({ device_id: str(DEFAULT_DEVICE) }) },
-  { name: "send_phone_command", description: "通用手机命令队列入口，支持 open_app/home/back/recents/tap/swipe/set_alarm/send_notification/run_sequence、归电、读屏和输入。", inputSchema: obj({ action: str("noop"), app: str(""), package: str(""), payload: anyObj(), device_id: str(DEFAULT_DEVICE), wait_seconds: int(0) }, ["action"]) }
+  { name: "send_phone_command", description: "通用手机命令队列入口，支持 open_app/ensure_media_paused/home/back/recents/tap/swipe/set_alarm/send_notification/run_sequence、归电、读屏和输入。", inputSchema: obj({ action: str("noop"), app: str(""), package: str(""), payload: anyObj(), device_id: str(DEFAULT_DEVICE), wait_seconds: int(0) }, ["action"]) }
 ];
 
 function obj(properties = {}, required = []) { return { type: "object", properties, required, additionalProperties: false }; }
@@ -544,6 +546,23 @@ async function callMcpTool(name, args = {}, env) {
 
     case "send_notification": return observed({ action: "send_notification", title: args.title || "掌心窗提醒", message: args.message || "", payload: { title: args.title || "掌心窗提醒", message: args.message || "" } }, args.wait_seconds ?? 8);
     case "open_app": return observed({ action: "open_app", app: args.app || "", package: packageFor(args.app || "", args.package || ""), payload: { app: args.app || "", package: packageFor(args.app || "", args.package || "") } }, args.wait_seconds ?? 8);
+    case "ensure_media_paused": {
+      const targetPackage = packageFor(args.app || "", args.package || "");
+      const queued = await enqueue({ action: "ensure_media_paused", app: args.app || "", package: targetPackage, payload: { app: args.app || "", package: targetPackage } });
+      const id = queued?.command?.id;
+      const obs = id && Number(args.wait_seconds ?? 8) > 0 ? await waitCommand(env, id, args.wait_seconds ?? 8) : null;
+      const command = obs?.command || null;
+      let media_result = null;
+      try { media_result = command?.result ? JSON.parse(command.result) : null; } catch (_) { }
+      return mcpText({
+        ok: Boolean(media_result?.ok || command?.status === "completed"),
+        queued,
+        observed_status: command,
+        media_result,
+        idempotent: true,
+        safety_note: "该工具只发送 pause，不使用 play/pause toggle。若状态未知，可再次调用本工具；不要改用坐标点击验证。"
+      });
+    }
     case "phone_home": return observed({ action: "home" }, args.wait_seconds ?? 8);
     case "phone_back": return observed({ action: "back" }, args.wait_seconds ?? 8);
     case "phone_recents": return observed({ action: "recents" }, args.wait_seconds ?? 8);
@@ -1021,7 +1040,7 @@ async function queueCommand(env, data) {
   return json({ ok: true, command: cmd, queued: true });
 }
 function titleFor(action) {
-  const map = { send_notification: "发送提醒", set_alarm: "设置闹钟", trigger_guidian: "发起归电", mark_guidian_returned: "标记归电返回", set_guidian_config: "调整归电设置", open_app: "打开应用", tap_text: "按文字点击", input_text: "输入文字", get_screen_nodes: "读取屏幕节点", get_calendar_state: "查看守护日历", upsert_calendar_event: "更新守护日历", peek: "查看屏幕", run_sequence: "执行组合动作", save_known_app: "保存应用别名", home: "回到手机桌面", back: "返回上一页", recents: "打开最近任务" };
+  const map = { send_notification: "发送提醒", set_alarm: "设置闹钟", trigger_guidian: "发起归电", mark_guidian_returned: "标记归电返回", set_guidian_config: "调整归电设置", open_app: "打开应用", ensure_media_paused: "暂停媒体", tap_text: "按文字点击", input_text: "输入文字", get_screen_nodes: "读取屏幕节点", get_calendar_state: "查看守护日历", upsert_calendar_event: "更新守护日历", peek: "查看屏幕", run_sequence: "执行组合动作", save_known_app: "保存应用别名", home: "回到手机桌面", back: "返回上一页", recents: "打开最近任务" };
   return map[action] || `执行 ${action}`;
 }
 async function pollCommand(env, url) {

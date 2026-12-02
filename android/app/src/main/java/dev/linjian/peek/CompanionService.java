@@ -74,7 +74,7 @@ public class CompanionService extends Service {
             DebugState.append(this, "服务启动失败：服务器地址或 Token 为空");
             stopSelf(); return START_NOT_STICKY;
         }
-        DebugState.append(this, "掌心窗公开版 v0.3.9.6 服务已启动，目标：" + serverUrl);
+        DebugState.append(this, "掌心窗公开版 v0.3.9.7 服务已启动，目标：" + serverUrl);
         if (!running) {
             running = true;
             serviceInstanceId = UUID.randomUUID().toString();
@@ -266,6 +266,11 @@ public class CompanionService extends Service {
             } else if ("peek".equals(action)) {
                 if (svc != null) { svc.doScreenshot(serverUrl, token); ok = true; result = "screenshot requested"; }
                 else result = "accessibility service not ready";
+            } else if ("ensure_media_paused".equals(action) || "media_pause".equals(action)) {
+                if (pkg == null || pkg.length() == 0) pkg = AppPrefs.packageForApp(ctx, app);
+                JSONObject rr = MediaState.ensurePaused(ctx, pkg, 2000L);
+                ok = rr.optBoolean("ok", false);
+                result = rr.toString();
             } else if ("open_app".equals(action)) {
                 if (pkg == null || pkg.length() == 0) pkg = AppPrefs.packageForApp(ctx, app);
                 JSONObject opened = openPackageAndConfirm(ctx, pkg, 7000L);
@@ -445,6 +450,8 @@ public class CompanionService extends Service {
                 || "get_screen_nodes".equals(action)
                 || "tap_text".equals(action)
                 || "input_text".equals(action)
+                || "ensure_media_paused".equals(action)
+                || "media_pause".equals(action)
                 || "run_sequence".equals(action);
     }
 

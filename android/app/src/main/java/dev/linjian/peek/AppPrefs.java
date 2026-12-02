@@ -12,8 +12,8 @@ import java.util.Map;
 
 public class AppPrefs {
     public static final String PREFS = "linjian_peek";
-    public static final String APP_VERSION_NAME = "0.3.9.6";
-    public static final int APP_VERSION_CODE = 30906;
+    public static final String APP_VERSION_NAME = "0.3.9.7";
+    public static final int APP_VERSION_CODE = 30907;
     public static final String KEY_SERVER = "server_url";
     public static final String KEY_TOKEN = "token";
     public static final String KEY_DEVICE = "device_id";
@@ -244,6 +244,7 @@ public class AppPrefs {
         apps.put("微信", "com.tencent.mm");
         apps.put("QQ", "com.tencent.mobileqq");
         apps.put("抖音", "com.ss.android.ugc.aweme");
+        apps.put("网易云音乐", "com.netease.cloudmusic");
         apps.put("微博", "com.sina.weibo");
         apps.put("X", "com.twitter.android");
         return apps;
@@ -308,6 +309,7 @@ public class AppPrefs {
             case "wechat": case "微信": def = "com.tencent.mm"; break;
             case "qq": def = "com.tencent.mobileqq"; break;
             case "douyin": case "抖音": def = "com.ss.android.ugc.aweme"; break;
+            case "netease cloud music": case "cloudmusic": case "网易云": case "网易云音乐": def = "com.netease.cloudmusic"; break;
             case "weibo": case "微博": def = "com.sina.weibo"; break;
             case "x": case "twitter": def = "com.twitter.android"; break;
             default: def = "";

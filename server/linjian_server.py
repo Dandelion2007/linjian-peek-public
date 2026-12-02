@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""掌心窗公开版 v0.3.9.6 unified server.
+"""掌心窗公开版 v0.3.9.7 unified server.
 
 零依赖标准库版，负责：
 1. 给手机端下发 peek / open_app / back / home / recents / tap / swipe / set_alarm / send_notification 命令；
@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlparse
 DEFAULT_PORT = 8513
 DEFAULT_KEEP = 3
 MAX_UPLOAD_BYTES = 24 * 1024 * 1024
-VERSION = "0.3.9.6"
+VERSION = "0.3.9.7"
 DEFAULT_DEVICE = os.environ.get("LINJIAN_DEFAULT_DEVICE", "android-phone")
 ACTIVITY_EVENT_LIMIT = 500
 
@@ -39,11 +39,12 @@ KNOWN_APPS = {
     "微信": "com.tencent.mm", "wechat": "com.tencent.mm",
     "QQ": "com.tencent.mobileqq", "qq": "com.tencent.mobileqq",
     "抖音": "com.ss.android.ugc.aweme", "douyin": "com.ss.android.ugc.aweme",
+    "网易云音乐": "com.netease.cloudmusic", "网易云": "com.netease.cloudmusic", "cloudmusic": "com.netease.cloudmusic",
     "Speedcat": "", "speedcat": "",
 }
 SENSITIVE_PACKAGES = {"com.eg.android.AlipayGphone"}
 ALLOWED_ACTIONS = {
-    "noop", "peek", "open_app", "home", "back", "recents", "tap", "swipe",
+    "noop", "peek", "open_app", "ensure_media_paused", "home", "back", "recents", "tap", "swipe",
     "set_alarm", "send_notification", "run_sequence", "save_known_app",
     "get_screen_nodes", "tap_text", "input_text",
     "get_guidian_state", "set_guidian_config", "trigger_guidian", "mark_guidian_returned",
@@ -430,7 +431,7 @@ class Handler(BaseHTTPRequestHandler):
             title_map = {
                 "send_notification": "发送提醒", "set_alarm": "设置闹钟", "trigger_guidian": "发起归电",
                 "mark_guidian_returned": "记录归电回应", "get_guidian_state": "查看归电状态", "set_guidian_config": "调整归电设置",
-                "open_app": "打开应用",
+                "open_app": "打开应用", "ensure_media_paused": "暂停媒体",
                 "get_calendar_state": "查看守护日历", "upsert_calendar_event": "更新守护日历",
                 "get_screen_nodes": "查看当前页面",
                 "read_diary_entry_with_annotations": "读取日记批注", "add_diary_annotation": "保存页边纸条", "list_diary_annotations": "读取页边纸条", "mark_diary_annotations_seen": "标记纸条已看", "delete_diary_annotation": "删除页边纸条",

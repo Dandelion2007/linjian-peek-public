@@ -1,4 +1,13 @@
-# 掌心窗公开版 v0.3.9.6
+# 掌心窗公开版 v0.3.9.7
+
+## v0.3.9.7 幂等媒体暂停
+
+- 新增 `ensure_media_paused`：把指定播放器设为暂停，而不是点击“播放/暂停”切换键。
+- 优先通过 MediaSession 对指定包名调用单向 `pause()`，并回读暂停状态。
+- 已经暂停时返回 `noop_already_paused`；重复调用不会恢复播放。
+- 找不到可控会话时仅发送 `KEYCODE_MEDIA_PAUSE`，从不发送 `KEYCODE_MEDIA_PLAY_PAUSE`。
+- 新增网易云音乐名称映射 `com.netease.cloudmusic`。
+- Android 版本号：`0.3.9.7` / `30907`，固定签名保持不变。
 
 ## v0.3.9.6 日记渲染修复
 
@@ -138,10 +147,10 @@ update.json   版本更新信息
 构建产物为：
 
 ```text
-android/Zhangxinchuang-public-v0.3.9.6.apk
+android/Zhangxinchuang-public-v0.3.9.7.apk
 ```
 
-版本名 `0.3.9.6`，版本码 `30906`。
+版本名 `0.3.9.7`，版本码 `30907`。
 
 ### 固定签名
 

@@ -1,4 +1,11 @@
-# MCP 工具清单（v0.3.9.6-public）
+# MCP 工具清单（v0.3.9.7-public）
+
+## v0.3.9.7 幂等媒体暂停
+
+- `ensure_media_paused`：按 app 名称或 package 把媒体稳定设为暂停。
+- 工具优先使用 MediaSession 的单向 `pause()` 并回读状态；已经暂停时不执行第二次控制。
+- 返回 `before_state`、`after_state`、`verified`、`action_taken` 和 `method`，不再以坐标点击成功冒充媒体状态成功。
+- 状态未知时仍禁止改用播放/暂停 toggle 验证。
 
 ## v0.3.8.6 日记批注工具
 
