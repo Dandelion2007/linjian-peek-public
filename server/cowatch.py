@@ -70,7 +70,7 @@ class Clips:
             if data.get("status") not in ["done","failed"]:raise ValueError("invalid_status")
             segments=data.get("segments",[])
             if not isinstance(segments,list) or len(segments)>1000:raise ValueError("invalid_segments")
-            r.update(status=data["status"],transcript=str(data.get("transcript",""))[:24000],segments=segments,model=str(data.get("model",""))[:100],elapsed_ms=data.get("elapsed_ms",0),error=str(data.get("error",""))[:200])
+            r.update(status=data["status"],transcript=str(data.get("transcript",""))[:24000],segments=segments,segment_timing="audio_chunk_bounds",model=str(data.get("model",""))[:100],elapsed_ms=data.get("elapsed_ms",0),error=str(data.get("error",""))[:200])
             r.pop("lease",None);r.pop("lease_until",None);self.save(r)
             (self.path(r["job_id"])/"audio.wav").unlink(missing_ok=True)
             return r
