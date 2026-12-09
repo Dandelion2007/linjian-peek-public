@@ -6,6 +6,7 @@ import { z } from "zod";
 import fs from "fs";
 import path from "path";
 import { registerCowatchTool } from "./cowatch.js";
+import { screenshotWaitStatus } from "./screenshot-status.js";
 
 const PORT = Number(process.env.PORT || 8787);
 const RAW_LINJIAN_URL = (process.env.LINJIAN_URL || "").trim();
@@ -849,7 +850,8 @@ function makeServer() {
     { wait_seconds: z.number().int().min(3).max(60).default(25).describe("等待手机上传新截图的秒数，默认 25。Render 免费实例刚醒时可以调大。") },
     async ({ wait_seconds = 25 }) => {
       const before = await latestMtime();
-      await postCommand({ action: "peek", device_id: DEFAULT_DEVICE });
+      const queued = await postCommand({ action: "peek", device_id: DEFAULT_DEVICE });
+      const commandId = queued?.command?.id;
       const deadline = Date.now() + wait_seconds * 1000;
       while (Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -859,10 +861,12 @@ function makeServer() {
           return contentResult([
             { type: "text", text: `掌心窗已收到新截图：${info.filename || "latest"}，大小约 ${info.size || img.bytes} bytes。` },
             { type: "image", data: img.data, mimeType: img.mimeType }
-          ], false, { ok: true, filename: info.filename || "latest", size: info.size || img.bytes, mtime: info.mtime || "", content_type: img.mimeType, source: "peek_screen" });
+          ], false, { ok: true, command_id: commandId || null, filename: info.filename || "latest", size: info.size || img.bytes, mtime: info.mtime || "", content_type: img.mimeType, source: "peek_screen" });
         }
       }
-      return contentResult([{ type: "text", text: `等待 ${wait_seconds} 秒后还没有收到新截图。请检查：手机 App 是否点了启动、无障碍权限是否开启、服务器地址和 Token 是否一致、Render 是否刚从休眠中醒来。` }], true);
+      const observed = commandId ? await commandStatus(commandId).catch(() => null) : null;
+      const waiting = screenshotWaitStatus(commandId, observed?.command, wait_seconds);
+      return contentResult([{ type: "text", text: JSON.stringify(waiting, null, 2) }], true, waiting);
     }
   );
 
@@ -1707,7 +1711,8 @@ app.get("/health", (_req, res) => res.json({
   diary_storage: "phone_local",
   diary_annotation_tools: true,
   diary_annotation_ui: "margin_notes",
-  cowatch_read_tool: "latest_cowatch"
+  cowatch_read_tool: "latest_cowatch",
+  screenshot_wait_status: true
 }));
 
 // Some third-party MCP clients send non-standard experimental capability flags during

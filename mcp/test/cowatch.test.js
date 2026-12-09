@@ -77,6 +77,28 @@ sys.stdout.buffer.write(b.getvalue())`]);
     assert.equal(latest.content[1].data,live.toString("base64"));
     assert.notEqual(latest.content[1].data,second.content[1].data);
     assert.equal((await (await request("/api/poll?device_id=phone")).json()).command,null);
+    // No phone polling: timeout must identify a queued command, not blame permissions.
+    const unclaimed=await client.callTool({name:"peek_screen",arguments:{wait_seconds:3}});
+    assert.equal(unclaimed.isError,true);
+    assert.equal(unclaimed.structuredContent.stage,"waiting_for_phone");
+    const delayed=(await (await request("/api/poll?device_id=phone")).json()).command;
+    assert.equal(unclaimed.structuredContent.command_id,delayed.id);
+    await request("/api/device/report",JSON.stringify({device_id:"phone",command_id:delayed.id,ok:true,result:"screenshot requested"}));
+    // A phone acknowledgement without an image is still a screenshot timeout.
+    const acknowledged=client.callTool({name:"peek_screen",arguments:{wait_seconds:3}});
+    let next;
+    for(let n=0;n<60;n++) {
+      next=(await (await request("/api/poll?device_id=phone")).json()).command;
+      if(next)break;
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    assert.equal(next.action,"peek");
+    await request("/api/device/report",JSON.stringify({device_id:"phone",command_id:next.id,ok:true,result:"screenshot requested"}));
+    const awaitingImage=await acknowledged;
+    assert.equal(awaitingImage.isError,true);
+    assert.equal(awaitingImage.structuredContent.command_id,next.id);
+    assert.equal(awaitingImage.structuredContent.stage,"waiting_for_image");
+    assert.deepEqual(await client.callTool({name:"latest_cowatch",arguments:{device_id:"phone"}}),first);
   } finally {
     await client.close().catch(()=>{});
     python.kill();node.kill();
