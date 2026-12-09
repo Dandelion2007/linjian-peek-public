@@ -5,6 +5,7 @@ import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import { z } from "zod";
 import fs from "fs";
 import path from "path";
+import { registerCowatchTool } from "./cowatch.js";
 
 const PORT = Number(process.env.PORT || 8787);
 const RAW_LINJIAN_URL = (process.env.LINJIAN_URL || "").trim();
@@ -844,7 +845,7 @@ function makeServer() {
 
   server.tool(
     "peek_screen",
-    "向掌心窗手机端请求一张新截图，并等待手机上传后把图片返回。当用户提到页面、按钮、红点、报错弹窗、截图、看不清或“陪伴对象看看这里”时应主动使用；手机端必须已启动、无障碍截图权限已开启。",
+    "主动向手机请求一张此刻的新截图，会更新最近实时截图。仅用于用户需要查看当前屏幕、当前按钮或报错弹窗；不是读取已上传素材。用户说‘刚上传给老师的陪看/视频’时必须使用 latest_cowatch，不要调用此工具重新截图。手机端必须已启动并开启截图权限。",
     { wait_seconds: z.number().int().min(3).max(60).default(25).describe("等待手机上传新截图的秒数，默认 25。Render 免费实例刚醒时可以调大。") },
     async ({ wait_seconds = 25 }) => {
       const before = await latestMtime();
@@ -865,7 +866,9 @@ function makeServer() {
     }
   );
 
-  server.tool("latest_screen", "不敲门，直接读取服务器里最近一次掌心窗截图。当用户提到刚刚那个页面、上一张截图、红点还在不在、页面刚才是什么样时可主动使用，避免反复请求新截图。", {}, async () => {
+  registerCowatchTool(server, linjianFetch, DEFAULT_DEVICE);
+
+  server.tool("latest_screen", "只读最近一次实时/手动截图，不触发新截图。它与‘最近陪看上传’是两个独立概念；用户要看‘刚上传给老师的陪看/视频/多帧片段’时使用 latest_cowatch，此工具不能代替。", {}, async () => {
     const info = await latestInfo(); const img = await fetchLatestImage();
     return contentResult([
       { type: "text", text: `最近截图：${info.filename || "latest"}，时间戳 ${info.mtime || "unknown"}。` },
@@ -1703,7 +1706,8 @@ app.get("/health", (_req, res) => res.json({
   diary_write_fallback: true,
   diary_storage: "phone_local",
   diary_annotation_tools: true,
-  diary_annotation_ui: "margin_notes"
+  diary_annotation_ui: "margin_notes",
+  cowatch_read_tool: "latest_cowatch"
 }));
 
 // Some third-party MCP clients send non-standard experimental capability flags during

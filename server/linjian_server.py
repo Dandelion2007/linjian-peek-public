@@ -242,7 +242,8 @@ class State:
         return entry
 
     def latest_shot(self) -> Path | None:
-        shots = sorted(self.shots_dir.glob("peek_*"), key=lambda p: p.stat().st_mtime)
+        cowatch_copies = self.cowatch.legacy_screenshot_names()
+        shots = sorted((p for p in self.shots_dir.glob("peek_*") if p.name not in cowatch_copies), key=lambda p: p.stat().st_mtime)
         return shots[-1] if shots else None
 
 

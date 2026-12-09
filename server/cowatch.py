@@ -1,5 +1,6 @@
 """Private co-watch clip queue. Auth is supplied by the existing Palm server."""
 import hashlib, io, json, re, shutil, threading, time, uuid, wave, zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 MAX_PACKET=12*1024*1024
@@ -48,6 +49,7 @@ class Clips:
             d.mkdir(mode=0o700)
             try:
                 (d/"timeline.jpg").write_bytes(image)
+                (d/"manifest.json").write_text(json.dumps(meta,ensure_ascii=False))
                 if nonzero:(d/"audio.wav").write_bytes(wav)
                 result={"ok":True,"job_id":job,"read_id":str(meta.get("read_id",""))[:32],"session_id":str(meta.get("session_id",""))[:80],"device_id":str(meta.get("device_id",""))[:80],"uploaded_at_ms":int(time.time()*1000),"window_seconds":meta["window_seconds"],"frames":meta.get("frames",[])[:6],"audio_start_at_ms":meta.get("audio_start_at_ms",0),"audio_end_at_ms":meta.get("audio_end_at_ms",0),"audio_duration_ms":duration,"status":"queued" if nonzero else "no_audio","audio_state":"samples_received" if nonzero else ("silent_or_blocked" if wav else str(meta.get("audio_state","disabled"))[:80]),"transcript":"","segments":[],"packet_sha256":digest}
                 self.save(result)
@@ -80,6 +82,45 @@ class Clips:
             found=[r for r in found if not device or r["device_id"]==device]
             return max(found,key=lambda r:r["uploaded_at_ms"]) if found else None
 
+    def legacy_screenshot_names(self):
+        # Old uploads also copied their contact sheet into the live screenshot queue.
+        return {"peek_"+str(json.loads(p.read_text())["uploaded_at_ms"])+".jpg"
+                for p in self.root.glob("*/result.json")}
+
+    def describe(self,record):
+        """Read one upload, without capturing, claiming, or changing its retention."""
+        r={k:v for k,v in record.items() if k not in ("lease","lease_until","packet_sha256")}
+        d=self.path(r["job_id"])
+        manifest=d/"manifest.json"
+        meta=json.loads(manifest.read_text()) if manifest.exists() else {}
+        source=meta.get("source_app") if isinstance(meta.get("source_app"),dict) else {}
+        package=str(source.get("package_name") or meta.get("source_package") or "")[:200]
+        name=str(source.get("app_name") or meta.get("source_app_name") or "")[:200]
+        r["source_app"]={"package_name":package or None,"app_name":name or None,
+                         "status":"reported_by_client" if package or name else "not_reported_by_client"}
+        frame_times=[int(f["captured_at_ms"]) for f in r.get("frames",[]) if isinstance(f,dict) and f.get("captured_at_ms")]
+        audio_ms=int(r.get("audio_duration_ms") or 0)
+        r.update(kind="cowatch_upload",read_only=True,video_included=False,
+                 uploaded_at=datetime.fromtimestamp(r["uploaded_at_ms"]/1000,timezone.utc).isoformat(),
+                 duration_ms=audio_ms or (max(frame_times)-min(frame_times) if frame_times else None),
+                 duration_basis="audio_samples" if audio_ms else "representative_frame_span",
+                 frame_count=len(r.get("frames",[])),
+                 metadata_content_type="application/json")
+        image=d/"timeline.jpg"
+        r["image"]={"available":image.is_file(),"content_type":"image/jpeg","layout":"representative_frame_contact_sheet",
+                    "path":"/api/cowatch/image?job_id="+r["job_id"]}
+        if image.is_file():
+            raw=image.read_bytes()
+            r["image"].update(size_bytes=len(raw),sha256=hashlib.sha256(raw).hexdigest())
+        r["audio"]={"recorded_duration_ms":audio_ms,"samples_received":r.get("audio_state")=="samples_received",
+                    "raw_available":(d/"audio.wav").is_file(),"content_type":"audio/wav",
+                    "format":"PCM_S16LE/16000Hz/mono","transcription_status":r["status"],
+                    "read_method":"transcript_and_segments_in_this_result",
+                    "raw_access":"worker_only_while_processing; deleted_after_transcription"}
+        r["retention"]={"max_age_seconds":86400,"storage":"existing_server_local_directory",
+                        "survives_redeploy":False}
+        return r
+
 def dispatch(handler,method,path,query):
     if not path.startswith("/api/cowatch/"):return False
     if not handler._require_token():return True
@@ -91,12 +132,16 @@ def dispatch(handler,method,path,query):
             raw=handler.rfile.read(n)
             if len(raw)!=n:raise ValueError("incomplete_clip")
             r=c.put(raw)
-            # Make the matching contact sheet available through the existing latest_screen tool.
-            dest=handler.state.shots_dir/("peek_"+str(r["uploaded_at_ms"])+".jpg")
-            if not dest.exists():shutil.copyfile(c.path(r["job_id"])/"timeline.jpg",dest)
-            shots=sorted(handler.state.shots_dir.glob("peek_*"),key=lambda p:p.stat().st_mtime)
-            for old in shots[:-max(1,handler.state.keep)]:old.unlink(missing_ok=True)
             handler._json(200,r)
+        elif method=="GET" and path=="/api/cowatch/latest":
+            r=c.latest(query.get("device_id",[""])[0])
+            if r:handler._json(200,c.describe(r))
+            else:handler._json(404,{"ok":False,"error":"no_uploaded_clip","kind":"cowatch_upload"})
+        elif method=="GET" and path=="/api/cowatch/image":
+            job=query.get("job_id",[""])[0];r=c.load(job)
+            device=query.get("device_id",[""])[0]
+            if device and device!=r["device_id"]:raise FileNotFoundError()
+            handler._send_bytes(200,(c.path(job)/"timeline.jpg").read_bytes(),"image/jpeg")
         elif method=="POST" and path=="/api/cowatch/claim":handler._json(200,{"ok":True,"job":c.claim()})
         elif method=="POST" and path=="/api/cowatch/complete":
             n=int(handler.headers.get("Content-Length",0))
