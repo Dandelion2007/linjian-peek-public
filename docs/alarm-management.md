@@ -1,0 +1,15 @@
+# System alarm management (HyperOS, client 3.9.16+)
+
+Chat and Work use the same four MCP tools: `read_system_alarms`, `prepare_alarm_deletion`, `delete_system_alarms`, and `get_alarm_operation`. They reuse authenticated `/api/command` and `/api/device/report`; no new backend store or intermediary is introduced.
+
+The clock must be unlocked and foreground (`com.android.deskclock`). The client reads the accessibility tree directly; it includes checked state and groups each time with its containing alarm row. World-clock pages without an alarm switch are excluded. It returns `scope=loaded_rows`, `complete=false`, and per-row visibility. Scroll to inspect more; do not claim a complete inventory from one page. References identify observations, not system alarm database IDs. A label, repeat rule, enabled flag or time difference keeps rows distinct. Candidate groups are not confirmed duplicates: inspect actual ringtone, vibration and label details before recommending removal.
+
+Deletion is not limited to duplicates. A user may authorize specific ordinary alarms. Prepare a batch of visible references from one snapshot; show the concrete removal/retention list. If the user already authorized that exact batch, do not ask again for every row. Never interpret permission to build this feature as permission to delete unspecified existing alarms.
+
+The phone persists the preview and marks it started before interacting with the Clock UI. It revalidates the observed list, long-presses the target row, verifies selection count, chooses the remaining exact rows, and uses the system Delete control. It handles immediate deletion or a recognizable alarm deletion confirmation. Replaying a plan returns its recorded result or an uncertain result, rather than performing the action again. Any interrupted/unknown deletion requires a fresh readback. The last plan is retained on the phone; `run_sequence` with the single step `alarm_delete_status` and its `plan_id` can recover its stored receipt if the original report was lost.
+
+Success requires comparing the remaining loaded rows with the original list minus the exact selected slots. Loading-range changes may produce an uncertain result even if deletion happened. Report verified counts only when `verified=true`; never retry a destructive action to obtain a cleaner success response.
+
+The initial adapter is based on a real HyperOS Clock list, edit modal, settings editor and long-press multi-select observed on 2026-12-10. Existing user alarms were not deleted during reconnaissance. Host tests cover the actual parser and simulated UI deletion, ordinary/nonduplicate targets, retained duplicate twin, batch deletion, state drift and selection mismatch. These tests are not a substitute for installing the APK and a user-authorized real-device deletion test.
+
+Private APK/source archives are delivered separately. Existing screenshot, co-watch and state-upload functionality is retained. Only the MCP service needs deployment; the storage backend does not need restarting.

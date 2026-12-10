@@ -6,6 +6,7 @@ import { z } from "zod";
 import fs from "fs";
 import path from "path";
 import { registerCowatchTool } from "./cowatch.js";
+import { registerAlarmTools } from "./alarms.js";
 import { screenshotWaitStatus } from "./screenshot-status.js";
 
 const PORT = Number(process.env.PORT || 8787);
@@ -871,6 +872,7 @@ function makeServer() {
   );
 
   registerCowatchTool(server, linjianFetch, DEFAULT_DEVICE);
+  registerAlarmTools(server, { postCommand, waitCommand, commandStatus, defaultDevice: DEFAULT_DEVICE });
 
   server.tool("latest_screen", "只读最近一次实时/手动截图，不触发新截图。它与‘最近陪看上传’是两个独立概念；用户要看‘刚上传给老师的陪看/视频/多帧片段’时使用 latest_cowatch，此工具不能代替。", {}, async () => {
     const info = await latestInfo(); const img = await fetchLatestImage();
@@ -1712,6 +1714,7 @@ app.get("/health", (_req, res) => res.json({
   diary_annotation_tools: true,
   diary_annotation_ui: "margin_notes",
   cowatch_read_tool: "latest_cowatch",
+  alarm_management: "hyperos_clock_v1",
   screenshot_wait_status: true
 }));
 
