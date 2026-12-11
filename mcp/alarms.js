@@ -30,9 +30,19 @@ export function registerAlarmTools(server, { postCommand, waitCommand, commandSt
     return reply(alarmCommandResult(observed?.command || { id, status: 'pending' }));
   }
   const device = z.string().default(defaultDevice);
+  server.registerTool('manage_system_alarms', {
+    title: '整批整理系统闹钟',
+    description: '掌心窗3.9.19+：一次任务交给手机本地完成整表读取、详情核对、多选删除和整表回读；Chat与Work共用。无需模型逐条翻屏或点击。手机必须保持解锁、系统时钟闹钟列表在前台，操作期间不要同时编辑；切走会停止。operation=scan仅整表读取，返回snapshot_id和alarm_refs；deduplicate在用户授权后核对时间、重复、标签、开关、铃声显示名、振动、一次性删除设置，每组保留第一条，缺失详情的条目保留并报告；delete_selected按最近scan的snapshot_id及alarm_refs删除指定项，允许不重复项。两种删除必须已有用户授权且confirmed=true，不另行逐条确认。返回pending就用get_alarm_operation查询同一command_id，绝不重新下发任务；只有verified=true才报告已验证删除数。结果依据界面可观察字段，不是系统数据库ID或后台接口。',
+    inputSchema: { device_id: device, operation: z.enum(['scan', 'deduplicate', 'delete_selected']).default('scan'), confirmed: z.boolean().default(false), snapshot_id: z.string().optional(), alarm_refs: z.array(z.string()).min(1).max(100).optional() },
+    annotations: { readOnlyHint: false, destructiveHint: true },
+  }, ({ device_id, ...params }) => {
+    if (params.operation !== 'scan' && !params.confirmed) return reply({ ok: false, error: 'user_authorization_required' });
+    if (params.operation === 'delete_selected' && (!params.snapshot_id || !params.alarm_refs?.length)) return reply({ ok: false, error: 'snapshot_and_refs_required' });
+    return send(device_id, 'alarm_batch', params);
+  });
   server.registerTool('read_system_alarms', {
     title: '读取系统闹钟',
-    description: '读取手机系统时钟的闹钟，不是 ChatGPT 定时任务。手机需解锁并打开 HyperOS 系统时钟的闹钟列表，掌心窗需 3.9.16+。operation=list 读已加载条目和开关、时间、重复、标签及引用；scroll_up/scroll_down 翻页再读；inspect 用 alarm_ref 读取详情的铃声、振动和备注，取消退出，不保存修改。返回 complete=false 时不能声称读完全部；重复组只是候选，缺失字段不能按默认值判断。不设置、启用、关闭或删除闹钟。Chat 与 Work 共用此入口。',
+    description: '兼容旧版的逐步诊断入口。3.9.19+的整批整理应优先用manage_system_alarms。读取手机系统时钟的闹钟，不是 ChatGPT 定时任务。手机需解锁并打开 HyperOS 系统时钟的闹钟列表，掌心窗需 3.9.16+。operation=list 读已加载条目和开关、时间、重复、标签及引用；scroll_up/scroll_down 翻页再读；inspect 用 alarm_ref 读取详情的铃声、振动和备注，取消退出，不保存修改。返回 complete=false 时不能声称读完全部；重复组只是候选，缺失字段不能按默认值判断。不设置、启用、关闭或删除闹钟。Chat 与 Work 共用此入口。',
     inputSchema: { device_id: device, operation: z.enum(['list', 'scroll_up', 'scroll_down', 'inspect']).default('list'), alarm_ref: z.string().optional() },
     annotations: { readOnlyHint: false, destructiveHint: false },
   }, async ({ device_id, operation, alarm_ref }) => {

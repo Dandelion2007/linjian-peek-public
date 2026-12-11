@@ -26,7 +26,10 @@ test('real MCP and Python queue preserve alarm preview/deletion payloads and rep
  try{
   await Promise.all([healthy(env.LINJIAN_URL+'/health'),healthy(`http://127.0.0.1:${mp}/health`)]);
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${mp}/mcp`)));
-  const names=(await client.listTools()).tools.map(t=>t.name);for(const n of ['read_system_alarms','prepare_alarm_deletion','delete_system_alarms','get_alarm_operation'])assert.ok(names.includes(n));
+  const names=(await client.listTools()).tools.map(t=>t.name);for(const n of ['manage_system_alarms','read_system_alarms','prepare_alarm_deletion','delete_system_alarms','get_alarm_operation'])assert.ok(names.includes(n));
+  const batch=await roundTrip('manage_system_alarms',{operation:'deduplicate',confirmed:true},{action:'alarm_batch',operation:'deduplicate',confirmed:true},{ok:true,verified:true,deleted_count:2,skipped:[]});
+  const batchReceipt=await client.callTool({name:'get_alarm_operation',arguments:{command_id:batch.id}});assert.equal(batchReceipt.structuredContent.deleted_count,2);
+  assert.equal((await request('/api/poll?device_id=phone')).command,null);
   await roundTrip('read_system_alarms',{}, {action:'alarm_list'}, {ok:true,snapshot_id:'s',complete:false,alarms:[]});
   const prepared=await roundTrip('prepare_alarm_deletion',{snapshot_id:'s',alarm_refs:['s:2'],reason:'ordinary alarm'},{action:'alarm_prepare_delete',snapshot_id:'s',alarm_refs:['s:2'],reason:'ordinary alarm'},{ok:true,plan_id:'p',changed:false});
   assert.equal(prepared.result.structuredContent.changed,false);

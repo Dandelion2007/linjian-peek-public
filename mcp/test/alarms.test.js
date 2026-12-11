@@ -13,6 +13,18 @@ test('selected alarm references, nonduplicate deletion, preview, authorization a
     commandStatus: async id => ({ command: { id, status, action: 'run_sequence', payload: { steps: [{ action: 'alarm_delete' }] }, result: JSON.stringify({ steps: [{ detail }] }) } }),
   });
   const call = async (name, args) => { const t=registered.get(name);return t.run(z.object(t.config.inputSchema).parse(args)); };
+  const rejected=await call('manage_system_alarms', {operation:'deduplicate'});
+  assert.equal(rejected.structuredContent.error,'user_authorization_required');
+  assert.equal(commands.length,0);
+  const missing=await call('manage_system_alarms', {operation:'delete_selected',confirmed:true});
+  assert.equal(missing.structuredContent.error,'snapshot_and_refs_required');
+  assert.equal(commands.length,0);
+  await call('manage_system_alarms', {operation:'scan'});
+  assert.deepEqual(commands.at(-1).steps,[{action:'alarm_batch',operation:'scan',confirmed:false}]);
+  await call('manage_system_alarms', {operation:'deduplicate',confirmed:true});
+  assert.deepEqual(commands.at(-1).steps,[{action:'alarm_batch',operation:'deduplicate',confirmed:true}]);
+  await call('manage_system_alarms', {operation:'delete_selected',confirmed:true,snapshot_id:'s',alarm_refs:['s:30']});
+  assert.equal(commands.at(-1).steps[0].alarm_refs[0],'s:30');
   await call('read_system_alarms', {});
   assert.equal(commands.at(-1).steps[0].action, 'alarm_list');
   await call('read_system_alarms', { operation: 'inspect', alarm_ref: 'snapshot-A:2' });
